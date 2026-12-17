@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -130,6 +131,27 @@ class SecurityIntegrationTest {
         assertEquals(cookie.getValue(), token);
         assertEquals("Strict", cookie.getAttribute("SameSite"));
         assertFalse(cookie.isHttpOnly());
+    }
+
+    @Test
+    void authenticatedRequestDoesNotRotateCsrfTokenCookie() throws Exception {
+        RegisteredUser user = register(uniqueEmail(), "Password123");
+        CsrfToken csrf = fetchCsrfToken();
+
+        MvcResult cartResult = mockMvc.perform(get("/api/v1/cart")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + user.accessToken())
+                        .cookie(csrf.cookie()))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        assertNull(
+                cartResult.getResponse().getHeader(HttpHeaders.SET_COOKIE),
+                "Stateless JWT requests must not clear the XSRF-TOKEN cookie");
+
+        // The same token must remain valid for subsequent state-changing requests.
+        mockMvc.perform(withCsrf(post("/api/v1/auth/logout"), csrf)
+                        .cookie(new Cookie("refresh_token", user.refreshToken())))
+                .andExpect(status().isNoContent());
     }
 
     @Test
