@@ -19,6 +19,11 @@ updates:
       npm-minor-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+    ignore:
+      # Angular pins the supported TypeScript range (>=6.0 <6.1 for Angular 22),
+      # so TypeScript majors are upgraded together with Angular.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
@@ -40,6 +45,12 @@ updates:
     groups:
       api-images:
         patterns: ["*"]
+    ignore:
+      # Runtime images stay on the LTS lines documented in the README (Java 21).
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "maven"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directory: /frontend
@@ -48,3 +59,7 @@ updates:
     groups:
       web-images:
         patterns: ["*"]
+    ignore:
+      # Runtime images stay on the LTS lines documented in the README (Node 24).
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
