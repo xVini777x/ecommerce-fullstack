@@ -112,7 +112,6 @@ jobs:
       POSTGRES_USER: ecommerce
       POSTGRES_PASSWORD: e2e-postgres-password
       REDIS_PASSWORD: e2e-redis-password
-      JWT_SECRET: e2e-jwt-secret-with-at-least-32-characters-long
       JWT_ISSUER: ecommerce-api
       COOKIE_SECURE: "false"
       CORS_ALLOWED_ORIGINS: http://localhost:8080
@@ -125,6 +124,9 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+
+      - name: Generate ephemeral JWT secret
+        run: echo "JWT_SECRET=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
 
       - name: Set up Node.js 24
         uses: actions/setup-node@v7

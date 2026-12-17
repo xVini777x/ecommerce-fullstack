@@ -9,6 +9,7 @@ regexes = [
   '''troque-esta-senha-forte''',
   '''troque-esta-senha-redis-forte''',
   '''troque-por-um-segredo-aleatorio-com-pelo-menos-48-bytes-gerado-com-openssl''',
+  '''e2e-jwt-secret-with-at-least-32-characters-long''',
 ]
 paths = [
   '''\.env\.example$''',
