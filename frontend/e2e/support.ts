@@ -10,12 +10,20 @@ export function uniqueEmail(prefix = 'e2e'): string {
   return `${prefix}-${uniqueSuffix()}@example.com`;
 }
 
+export async function submitLogin(page: Page): Promise<void> {
+  await page
+    .locator('form')
+    .filter({ has: page.locator('#login-email') })
+    .locator('button[type="submit"]')
+    .click();
+}
+
 export async function login(page: Page, email: string, password: string): Promise<void> {
   await page.goto('/entrar');
   await expect(page.locator('#login-email')).toBeVisible();
   await page.locator('#login-email').fill(email);
   await page.locator('#login-password').fill(password);
-  await page.locator('button[type="submit"]').click();
+  await submitLogin(page);
   await expect(page).not.toHaveURL(/\/entrar/);
   await expect(page.locator('button[aria-haspopup="menu"]')).toBeVisible();
 }
@@ -28,7 +36,7 @@ export async function loginWithDemoAccount(page: Page, role: 'customer' | 'admin
       name: role === 'admin' ? /Administrador/ : /Cliente/,
     })
     .click();
-  await page.locator('button[type="submit"]').click();
+  await submitLogin(page);
   await expect(page).not.toHaveURL(/\/entrar/);
   await expect(page.locator('button[aria-haspopup="menu"]')).toBeVisible();
 }
@@ -40,7 +48,11 @@ export async function registerCustomer(page: Page, name: string, email: string):
   await page.locator('#register-email').fill(email);
   await page.locator('#register-password').fill(E2E_PASSWORD);
   await page.locator('#register-confirm').fill(E2E_PASSWORD);
-  await page.locator('button[type="submit"]').click();
+  await page
+    .locator('form')
+    .filter({ has: page.locator('#register-name') })
+    .locator('button[type="submit"]')
+    .click();
   await expect(page).not.toHaveURL(/\/criar-conta/);
   await expect(page.locator('button[aria-haspopup="menu"]')).toBeVisible();
 }

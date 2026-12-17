@@ -6,6 +6,7 @@ import {
   loginWithDemoAccount,
   logout,
   registerCustomer,
+  submitLogin,
   uniqueEmail,
   uniqueSuffix,
 } from './support';
@@ -34,7 +35,7 @@ test.describe('Autenticação e sessão', () => {
     await expect(page).toHaveURL(/\/entrar\?redirect=%2Fcarrinho/);
 
     await page.getByRole('button', { name: /Cliente/ }).click();
-    await page.locator('button[type="submit"]').click();
+    await submitLogin(page);
 
     await expect(page).toHaveURL(/\/carrinho$/);
     await expect(page.getByRole('heading', { name: 'Seu carrinho' })).toBeVisible();
