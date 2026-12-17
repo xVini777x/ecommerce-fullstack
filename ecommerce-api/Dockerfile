@@ -1,5 +1,5 @@
 # ---------- Build stage ----------
-FROM maven:3-eclipse-temurin-21 AS build
+FROM maven:3-eclipse-temurin-26 AS build
 WORKDIR /app
 
 COPY pom.xml .
@@ -8,7 +8,7 @@ COPY src ./src
 RUN mvn -B -DskipTests clean package
 
 # ---------- Runtime stage ----------
-FROM eclipse-temurin:21-jre AS runtime
+FROM eclipse-temurin:25-jre AS runtime
 WORKDIR /app
 
 RUN groupadd --system spring && useradd --system --gid spring spring
