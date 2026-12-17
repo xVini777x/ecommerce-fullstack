@@ -18,6 +18,9 @@
 **/dist/
 **/.angular/
 **/coverage/
+**/playwright-report/
+**/test-results/
+**/blob-report/
 npm-debug.log*
 yarn-error.log*
 

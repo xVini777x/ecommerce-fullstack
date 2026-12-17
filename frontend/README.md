@@ -19,7 +19,7 @@ A proposta visual é uma vitrine premium com tema claro em tons de índigo/viole
 | Formulários | Reactive Forms (login, cadastro e CRUD de produtos) |
 | Carrossel | Swiper 14 |
 | Ícones | `@ng-icons/core` + `@ng-icons/lucide` |
-| Testes | Vitest |
+| Testes | Vitest + `@vitest/coverage-v8` (unitários e cobertura) e Playwright (E2E) |
 
 ---
 
@@ -109,7 +109,9 @@ Na tela de login há botões que preenchem automaticamente cada conta.
 |---------|-----------|
 | `npm start` | Servidor de desenvolvimento (`ng serve`) em `http://localhost:4200` |
 | `npm run build` | Build de produção em `dist/frontend` |
-| `npm test -- --watch=false` | Executa os testes unitários (Vitest) uma vez |
+| `npm test -- --watch=false` | Executa os testes unitários (Vitest) com cobertura e gate de qualidade |
+| `npm run test:e2e` | Executa os testes E2E (Playwright) contra a stack completa |
+| `npm run test:e2e:ui` | Abre o Playwright em modo interativo (UI mode) |
 | `npm run watch` | Build em modo desenvolvimento com watch |
 
 ---
@@ -139,6 +141,10 @@ src/
 ├── environments/            # environment.ts (dev) e environment.prod.ts (same-origin)
 ├── styles.css               # Tailwind v4 (@theme, componentes), Swiper e Material
 └── index.html               # fontes, título, meta, CSP e favicon
+
+e2e/                         # jornadas críticas em Playwright (auth, catálogo,
+                             # carrinho/checkout/pagamento, admin)
+playwright.config.ts         # baseURL configurável, artefatos em falha e reporter HTML
 ```
 
 ---
@@ -153,8 +159,35 @@ src/
 
 ## 🧪 Testes
 
+### Unitários e cobertura
+
 ```bash
 npm test -- --watch=false
 ```
 
-O projeto usa o builder `@angular/build:unit-test` com **Vitest** e `jsdom`. A suíte atual cobre a criação/renderização do shell (`src/app/app.spec.ts`).
+O projeto usa o builder `@angular/build:unit-test` com **Vitest** e `jsdom`, com cobertura V8 configurada em `angular.json` (reporters `text-summary`, `lcov` e `html` em `coverage/`).
+
+O `ng test` aplica um **gate de cobertura** mínimo: **85% statements**, **80% branches**, **80% functions** e **85% lines**. O build falha se qualquer limite não for atingido. A suíte cobre stores (`AuthStore`, `CartStore`), guards, interceptor (CSRF, Bearer, refresh single-flight), serviços de API, utilitários, componentes compartilhados e as páginas principais.
+
+### E2E (Playwright)
+
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
+
+Os testes E2E ficam em `e2e/` e rodam contra a stack completa servida em `http://localhost:8080` (Nginx → API → PostgreSQL/Redis). Na raiz do repositório:
+
+```bash
+cp .env.example .env   # ajuste os segredos
+docker compose up -d --build
+```
+
+Para apontar para outro ambiente, defina `E2E_BASE_URL`. As jornadas cobertas são:
+
+- **Autenticação e sessão**: cadastro, logout, novo login, preservação de rota protegida (`redirect`), restauração da sessão via refresh token no reload, expiração após remoção do cookie e bloqueio de cliente na área admin
+- **Catálogo**: busca com debounce, filtro por categoria, ordenação, limpeza de filtros e navegação ao detalhe
+- **Carrinho, checkout e pagamento**: adicionar ao carrinho, alterar quantidade, criar pedido e confirmar o pagamento simulado
+- **Administração**: criação, busca, edição e exclusão de produto com diálogos e confirmação
+
+Em caso de falha são gravados trace, screenshot e vídeo em `test-results/`; o relatório HTML fica em `playwright-report/`. No CI esses artefatos (e os logs da stack) são publicados como artefato do job `e2e`.

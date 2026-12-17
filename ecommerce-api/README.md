@@ -314,8 +314,10 @@ curl -X PATCH http://localhost:8080/api/v1/orders/1/status \
 ## 🧪 Testes
 
 ```bash
-./mvnw test
+./mvnw verify
 ```
+
+O `verify` compila, roda toda a suíte, gera o relatório de cobertura do **JaCoCo** em `target/site/jacoco/` e aplica um **gate de cobertura** mínimo (70% linhas, 40% branches e 60% métodos). O build falha se os limites não forem atingidos. Para rodar apenas os testes, use `./mvnw test`.
 
 A suíte é composta por:
 
@@ -323,7 +325,7 @@ A suíte é composta por:
 - **Testes de integração de segurança** via MockMvc (`SecurityIntegrationTest`, `AuthRateLimitIntegrationTest`): 401/403 em JSON, headers de segurança, `X-Request-Id`, CORS allowlist, RBAC, cookie `HttpOnly`/`SameSite=Strict`/`Path`, rotação/revogação de refresh token, senha fraca, sort inválido e 429 com `Retry-After`
 - **Teste de integração** com H2 em modo PostgreSQL (`@SpringBootTest`): valida Flyway, mapeamento JPA (`validate`), Spring Security beans, cache e o fluxo completo de compra
 - **Teste de integração com PostgreSQL real** via Testcontainers (`PostgresTestcontainersTest`): executa as migrations no Postgres. É **ignorado automaticamente** se o Docker não estiver disponível (roda normalmente no CI)
-- **Cobertura** gerada pelo JaCoCo em `target/site/jacoco/` durante `./mvnw verify`
+- **Cobertura** gerada pelo JaCoCo em `target/site/jacoco/`, com gate verificando os mínimos no `verify`
 
 ---
 
@@ -342,7 +344,7 @@ docker run -p 8080:8080 \
 
 ## 🔁 CI/CD
 
-No repositório raiz, `.github/workflows/ci.yml` executa em cada push/PR para `main` (backend com `./mvnw -B verify` + relatórios/JaCoCo, frontend com build e testes, e build das imagens Docker) e `.github/workflows/security.yml` roda CodeQL, Trivy, Gitleaks e dependency review. O workflow legado em `ecommerce-api/.github/workflows/ci.yml` é mantido para builds isolados da API.
+No repositório raiz, `.github/workflows/ci.yml` executa em cada push/PR para `main`: backend com `./mvnw -B verify` (testes + gate JaCoCo + relatórios), frontend com build e testes unitários (gate de cobertura V8 + relatório), build das imagens Docker e um job **E2E** que sobe a stack completa via Docker Compose e executa o Playwright (publicando relatórios, traces e logs em falha). O `.github/workflows/security.yml` roda CodeQL, Trivy, Gitleaks e dependency review. O workflow legado em `ecommerce-api/.github/workflows/ci.yml` é mantido para builds isolados da API.
 
 ---
 
@@ -352,7 +354,7 @@ No repositório raiz, `.github/workflows/ci.yml` executa em cada push/PR para `m
 - JWT com chaves assimétricas (RS256/ES256) e rotação via JWKS
 - Rate limiting distribuído com Redis/Bucket4j (o atual é em memória, por instância)
 - MFA/TOTP para administradores e trilha de auditoria persistente
-- Testes de contrato e carga (Gatling/k6) e E2E
+- Testes de contrato, carga (Gatling/k6) e DAST (OWASP ZAP) no CI
 - Observabilidade com Prometheus + Grafana e alertas
 - Deploy automatizado (AWS ECS / Kubernetes) com HTTPS obrigatório e pipeline de CD
 

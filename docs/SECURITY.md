@@ -113,6 +113,7 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 - **XSS/CSP**: CSP em `index.html` (meta) e no Nginx (header), `script-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`; Angular escapa interpolações por padrão; nenhum uso de `bypassSecurityTrust*`.
 - **Validação de cadastro** alinhada ao backend (senha 8–100, letra + número); tradução das novas mensagens de erro (inclusive 429 e sessão expirada).
 - **Proxy same-origin em produção**: `environment.prod.ts` usa `apiUrl: '/api/v1'`, servido pelo Nginx — elimina CORS e mantém o cookie como first-party.
+- **Qualidade automatizada**: testes unitários (Vitest + cobertura V8 com gate no build) para stores, guards, interceptor, serviços, utils, componentes compartilhados e páginas; testes **E2E com Playwright** cobrindo cadastro/login/logout, restauração e expiração de sessão, catálogo, carrinho, checkout, pagamento, CRUD admin e RBAC contra a stack completa em Docker Compose.
 
 ### 2.3 Infraestrutura
 
@@ -127,7 +128,7 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 
 ### 2.4 CI/CD e cadeia de suprimentos
 
-- `.github/workflows/ci.yml`: build + testes do backend (com Testcontainers e JaCoCo), build + testes do frontend e build das duas imagens Docker.
+- `.github/workflows/ci.yml`: build + testes do backend (com Testcontainers e gate de cobertura JaCoCo), build + testes unitários do frontend (com gate de cobertura V8), build das duas imagens Docker e job **E2E (Playwright)** subindo a stack real via Docker Compose (Nginx → API → PostgreSQL/Redis), validando também CSRF, cookies `HttpOnly`, refresh de sessão e RBAC de ponta a ponta; relatórios, traces e logs são publicados como artefatos.
 - `.github/workflows/security.yml`:
   - **CodeQL** com queries `security-extended` para `java-kotlin` (build manual) e `javascript-typescript`;
   - **Trivy** para filesystem/misconfig/segredos e para as imagens da API e do frontend, com SARIF enviado ao GitHub Code Scanning;
@@ -147,7 +148,7 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 | **A03 Injection** | Spring Data JPA parametrizado; validação de entrada; ordenação validada (400); sem construção dinâmica de SQL/JPQL; CSP restritiva no frontend |
 | **A04 Insecure Design** | Access token curto + refresh com rotação/reuso; limites de payload/paginação; rate limit no login; mensagens genéricas; profile `prod` fail-fast |
 | **A05 Security Misconfiguration** | Headers de segurança, CORS allowlist, Swagger/seed desligados em prod, actuator com `show-details: never`, `server_tokens off`, containers non-root, `.env` ignorado |
-| **A06 Vulnerable and Outdated Components** | Dependabot, CodeQL, Trivy (fs e imagens), dependency review, JaCoCo e testes automatizados |
+| **A06 Vulnerable and Outdated Components** | Dependabot, CodeQL, Trivy (fs e imagens), dependency review, JaCoCo e testes automatizados com gates de cobertura no backend e no frontend |
 | **A07 Identification and Authentication Failures** | Política de senha, BCrypt, mensagens genéricas, rate limiting com `Retry-After`, expiração curta de access token, revogação de refresh no logout e por reuso |
 | **A08 Software and Data Integrity Failures** | Dependabot + dependency review; builds reproduzíveis via Maven Wrapper e `npm ci`; pipeline de CI obrigatória |
 | **A09 Security Logging and Monitoring Failures** | `requestId` validado em logs e respostas; logs de segurança sem dados controlados pelo cliente (anti log injection); métricas de autenticação, pedidos e pagamentos no Prometheus; logs de reuso de refresh token e rate limit excedido |
@@ -168,7 +169,7 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 | Seed com credenciais de demonstração | Habilitado no compose local | Já desabilitado por padrão em `prod`; remover em deploy real |
 | CSP usa `'unsafe-inline'` para estilos | Necessário para Angular Material/Tailwind em runtime | Migrar para nonces/hashes se viável |
 | Sem TLS no compose | Esperado em ambiente local | Terminar TLS em proxy/load balancer e manter `COOKIE_SECURE=true` + HSTS |
-| Testes E2E/DAST ausentes | Cobertura de segurança concentrada em integração e análise estática | Adicionar Playwright E2E e OWASP ZAP baseline no CI |
+| DAST (OWASP ZAP) ausente | Jornadas críticas já são cobertas por Playwright E2E na CI, mas não há varredura dinâmica de segurança | Adicionar OWASP ZAP baseline no CI sobre a stack do compose |
 
 ---
 

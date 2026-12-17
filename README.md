@@ -41,7 +41,7 @@ O projeto foi construído como portfólio backend/full-stack, com atenção espe
 | Estado | NgRx Signals (`signalStore`) |
 | Estilo e componentes | Tailwind CSS v4, Angular Material/CDK, Swiper, `@ng-icons/lucide` |
 | HTTP e formulários | `HttpClient` com interceptor funcional, Reactive Forms |
-| Testes | Vitest + jsdom |
+| Testes | Vitest + `@vitest/coverage-v8` (unitários e cobertura) e Playwright (E2E) |
 
 **Infraestrutura**
 
@@ -79,6 +79,8 @@ O código do frontend que implementa esse fluxo está em `frontend/src/app/core/
 │   ├── src/app/core/         # guards, interceptor, serviços, stores, utils
 │   ├── src/app/pages/        # home, catálogo, detalhe, carrinho, checkout,
 │   │                         # pedidos, login, cadastro, admin, 404
+│   ├── e2e/                  # jornadas críticas em Playwright
+│   ├── playwright.config.ts  # configuração dos testes E2E
 │   ├── nginx.conf            # headers de segurança, proxy /api/, fallback SPA
 │   └── Dockerfile
 ├── docs/SECURITY.md          # modelo de ameaças, controles e mapeamento OWASP
@@ -214,7 +216,7 @@ cd ecommerce-api
 ./mvnw -B verify
 ```
 
-Isso compila, roda os testes e gera o relatório de cobertura do JaCoCo em `target/site/jacoco/`. A suíte cobre os services (produto, pedido, refresh token, JWT), o fluxo completo de compra e cenários de segurança com MockMvc: 401/403 em JSON, headers, CORS, CSRF (bootstrap, rejeição sem token e token divergente), cookies, rotação e reuso de refresh token, RBAC, validação de senha e rate limiting. O teste com PostgreSQL real via Testcontainers é pulado automaticamente se o Docker não estiver disponível.
+Isso compila, roda os testes e gera o relatório de cobertura do JaCoCo em `target/site/jacoco/`. O `verify` também aplica um **gate de cobertura** mínimo (70% linhas, 40% branches e 60% métodos), falhando o build se o limite não for atingido. A suíte cobre os services (produto, pedido, refresh token, JWT), o fluxo completo de compra e cenários de segurança com MockMvc: 401/403 em JSON, headers, CORS, CSRF (bootstrap, rejeição sem token e token divergente), cookies, rotação e reuso de refresh token, RBAC, validação de senha e rate limiting. O teste com PostgreSQL real via Testcontainers é pulado automaticamente se o Docker não estiver disponível.
 
 Frontend:
 
@@ -224,11 +226,28 @@ npm run build
 npm test -- --watch=false
 ```
 
+Os testes unitários usam **Vitest + jsdom com cobertura V8** e aplicam **gate de cobertura** no `angular.json` (85% statements, 80% branches, 80% functions e 85% lines), cobrindo stores, guards, interceptor, serviços, utils, shared components e páginas principais. O relatório fica em `frontend/coverage/`.
+
+Jornadas críticas são validadas com **Playwright** contra a stack completa (Nginx + API + PostgreSQL + Redis). Para rodar localmente:
+
+```bash
+# Na raiz do repositório, com o .env configurado:
+docker compose up -d --build
+
+# Em outro terminal:
+cd frontend
+npm ci
+npx playwright install chromium
+npm run test:e2e
+```
+
+Os testes E2E ficam em `frontend/e2e/` e cobrem cadastro/login/logout, preservação de rota protegida, restauração de sessão e expiração do refresh token, catálogo (busca, filtro, ordenação e detalhe), carrinho/checkout/pagamento e CRUD de produtos no painel admin, incluindo bloqueio de cliente em rota administrativa.
+
 ## CI e segurança
 
 Os workflows ficam em `.github/workflows/`:
 
-- `ci.yml`: roda backend (`./mvnw -B verify` com upload dos relatórios e do JaCoCo), frontend (`npm ci`, build e testes) e o build das duas imagens Docker.
+- `ci.yml`: roda backend (`./mvnw -B verify` com testes, gate de cobertura JaCoCo e upload dos relatórios), frontend (`npm ci`, build, testes unitários com gate de cobertura e upload do relatório), build das duas imagens Docker e um job **E2E** que sobe a stack completa com Docker Compose, executa o Playwright no Chromium e publica relatórios, traces e logs da stack em caso de falha.
 - `security.yml`: CodeQL (Java e TypeScript), Trivy no repositório e nas imagens, Gitleaks para procurar segredos no histórico e dependency review em pull requests.
 - `dependabot.yml`: atualizações semanais de Maven, npm, GitHub Actions e imagens Docker.
 
