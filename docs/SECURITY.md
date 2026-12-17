@@ -134,8 +134,9 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
   - **Trivy** para filesystem/misconfig/segredos e para as imagens da API e do frontend, com SARIF enviado ao GitHub Code Scanning;
   - **Gitleaks** para detecção de segredos no histórico;
   - **dependency-review-action** em pull requests, falhando em vulnerabilidades `high` ou superiores.
-- Workflows com `permissions` mínimas e `concurrency` no CI.
-- **Dependabot** semanal para Maven, npm, GitHub Actions e Docker, com agrupamento de minor/patch.
+- `.github/workflows/release.yml`: publica as imagens no GHCR com tags imutáveis (`sha-<commit>`, `X.Y.Z`) e móveis (`edge`, `latest`), anexa **SBOM SPDX** (artefato + attestation) e **provenance SLSA** (`mode=max`), executa um **smoke test** subindo a stack com as imagens publicadas e oferece deploy manual via SSH, restrito ao environment `production` e à variável `DEPLOY_ENABLED`. O processo e o rollback estão em [`docs/DEPLOY.md`](DEPLOY.md).
+- Workflows com `permissions` mínimas e `concurrency` no CI e no release.
+- **Dependabot** semanal para Maven, npm, GitHub Actions, imagens Docker e arquivos Compose, com agrupamento de minor/patch.
 
 ---
 
@@ -150,7 +151,7 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 | **A05 Security Misconfiguration** | Headers de segurança, CORS allowlist, Swagger/seed desligados em prod, actuator com `show-details: never`, `server_tokens off`, containers non-root, `.env` ignorado |
 | **A06 Vulnerable and Outdated Components** | Dependabot, CodeQL, Trivy (fs e imagens), dependency review, JaCoCo e testes automatizados com gates de cobertura no backend e no frontend |
 | **A07 Identification and Authentication Failures** | Política de senha, BCrypt, mensagens genéricas, rate limiting com `Retry-After`, expiração curta de access token, revogação de refresh no logout e por reuso |
-| **A08 Software and Data Integrity Failures** | Dependabot + dependency review; builds reproduzíveis via Maven Wrapper e `npm ci`; pipeline de CI obrigatória |
+| **A08 Software and Data Integrity Failures** | Dependabot + dependency review; builds reproduzíveis via Maven Wrapper e `npm ci`; pipeline de CI obrigatória; imagens publicadas com SBOM SPDX, provenance SLSA e tags imutáveis por commit |
 | **A09 Security Logging and Monitoring Failures** | `requestId` validado em logs e respostas; logs de segurança sem dados controlados pelo cliente (anti log injection); métricas de autenticação, pedidos e pagamentos no Prometheus; logs de reuso de refresh token e rate limit excedido |
 | **A10 Server-Side Request Forgery** | Não há requisições outbound controladas por entrada do usuário; pagamento é simulado internamente |
 

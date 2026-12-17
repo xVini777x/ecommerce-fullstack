@@ -1,5 +1,6 @@
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 [![Security](../../actions/workflows/security.yml/badge.svg)](../../actions/workflows/security.yml)
+[![Release](../../actions/workflows/release.yml/badge.svg)](../../actions/workflows/release.yml)
 
 # E-commerce full-stack — Spring Boot + Angular
 
@@ -84,8 +85,10 @@ O código do frontend que implementa esse fluxo está em `frontend/src/app/core/
 │   ├── nginx.conf            # headers de segurança, proxy /api/, fallback SPA
 │   └── Dockerfile
 ├── docs/SECURITY.md          # modelo de ameaças, controles e mapeamento OWASP
-├── .github/workflows/        # ci.yml e security.yml
+├── docs/DEPLOY.md            # imagens no GHCR, SBOM, deploy e rollback
+├── .github/workflows/        # ci.yml, security.yml e release.yml
 ├── docker-compose.yml        # stack completa (web, api, postgres, redis)
+├── docker-compose.prod.yml   # override que usa as imagens publicadas no GHCR
 ├── .env.example              # modelo de variáveis de ambiente
 └── README.md
 ```
@@ -165,6 +168,18 @@ npm start
 
 Acesse <http://localhost:4200>. Em desenvolvimento o frontend usa `environment.ts`, com a API em `http://localhost:8080/api/v1`, e o backend aceita chamadas dessa origem via `CORS_ALLOWED_ORIGINS`. No build de produção o Angular substitui por `environment.prod.ts`, que aponta para `/api/v1` (same-origin através do proxy do Nginx).
 
+### Opção 3 — Imagens publicadas no GHCR
+
+Cada push no `main` e cada tag `v*.*.*` publica as imagens da API e do frontend no GitHub Container Registry, com SBOM SPDX e provenance SLSA anexados. Para rodar exatamente o que foi publicado:
+
+```bash
+export IMAGE_TAG=sha-<commit>   # ou latest / 1.2.3 / edge
+docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
+```
+
+As tags disponíveis, a verificação de integridade (`gh attestation verify`), o deploy em VPS e o rollback estão em [`docs/DEPLOY.md`](docs/DEPLOY.md).
+
 ### Variáveis de ambiente
 
 As principais estão no `.env.example`:
@@ -182,6 +197,7 @@ As principais estão no `.env.example`:
 | `SEED_ENABLED` | Cria os dados de demonstração (padrão `true` em dev, `false` em prod) |
 | `SWAGGER_ENABLED` | Expõe Swagger/OpenAPI no profile `prod` (padrão `false`) |
 | `WEB_PORT` | Porta pública do frontend no compose (padrão `8080`) |
+| `IMAGE_PREFIX`, `IMAGE_TAG` | Prefixo e tag das imagens usados pelo `docker-compose.prod.yml` |
 
 ## Endpoints principais
 
@@ -248,8 +264,9 @@ Os testes E2E ficam em `frontend/e2e/` e cobrem cadastro/login/logout, preserva�
 Os workflows ficam em `.github/workflows/`:
 
 - `ci.yml`: roda backend (`./mvnw -B verify` com testes, gate de cobertura JaCoCo e upload dos relatórios), frontend (`npm ci`, build, testes unitários com gate de cobertura e upload do relatório), build das duas imagens Docker e um job **E2E** que sobe a stack completa com Docker Compose, executa o Playwright no Chromium e publica relatórios, traces e logs da stack em caso de falha.
+- `release.yml`: publica as imagens da API e do frontend no GHCR com tags `edge`, `latest`, `X.Y.Z` e `sha-<commit>`, anexa SBOM SPDX e provenance SLSA, roda um smoke test com as imagens publicadas e oferece um job de deploy manual via SSH (habilitado por `DEPLOY_ENABLED`).
 - `security.yml`: CodeQL (Java e TypeScript), Trivy no repositório e nas imagens, Gitleaks para procurar segredos no histórico e dependency review em pull requests.
-- `dependabot.yml`: atualizações semanais de Maven, npm, GitHub Actions e imagens Docker.
+- `dependabot.yml`: atualizações semanais de Maven, npm, GitHub Actions, imagens Docker e arquivos Compose.
 
 Além disso, a aplicação aplica rate limit nos endpoints de autenticação, valida CORS por allowlist, protege mutações com CSRF double-submit (`XSRF-TOKEN` + `X-XSRF-TOKEN`), envia headers de segurança (CSP, HSTS, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), usa BCrypt com custo 12, valida os DTOs de entrada, evita dados controlados pelo cliente em logs de segurança e devolve erros padronizados com um `requestId` para correlação de logs. O detalhamento está em [`docs/SECURITY.md`](docs/SECURITY.md).
 
