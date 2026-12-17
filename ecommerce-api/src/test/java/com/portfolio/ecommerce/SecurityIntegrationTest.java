@@ -11,6 +11,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -19,6 +20,8 @@ import java.util.regex.Pattern;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -101,7 +104,8 @@ class SecurityIntegrationTest {
                 {"name":"Blocked Product","description":"should not be created","sku":"SKU-BLOCKED",
                  "price":10.00,"stockQuantity":1,"categoryId":1}
                 """;
-        mockMvc.perform(post("/api/v1/products")
+        CsrfToken csrf = fetchCsrfToken();
+        mockMvc.perform(withCsrf(post("/api/v1/products"), csrf)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + user.accessToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(productPayload))
@@ -110,10 +114,48 @@ class SecurityIntegrationTest {
     }
 
     @Test
+    void csrfEndpointBootstrapsReadableStrictCookie() throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/v1/auth/csrf"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("XSRF-TOKEN=")))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Path=/")))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, not(containsString("HttpOnly"))))
+                .andExpect(jsonPath("$.token", not(emptyOrNullString())))
+                .andExpect(jsonPath("$.headerName").value("X-XSRF-TOKEN"))
+                .andReturn();
+
+        Cookie cookie = result.getResponse().getCookie("XSRF-TOKEN");
+        assertNotNull(cookie);
+        String token = JsonPath.read(result.getResponse().getContentAsString(), "$.token");
+        assertEquals(cookie.getValue(), token);
+        assertEquals("Strict", cookie.getAttribute("SameSite"));
+        assertFalse(cookie.isHttpOnly());
+    }
+
+    @Test
+    void stateChangingRequestWithoutCsrfTokenIsRejected() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"customer@ecommerce.com\",\"password\":\"Customer@123\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void stateChangingRequestWithMismatchedCsrfTokenIsRejected() throws Exception {
+        CsrfToken csrf = fetchCsrfToken();
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .cookie(new Cookie("XSRF-TOKEN", "another-token-value"))
+                        .header("X-XSRF-TOKEN", csrf.value()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void registerIssuesHardenedRefreshCookieAndRefreshRotatesToken() throws Exception {
         RegisteredUser user = register(uniqueEmail(), "Password123");
+        CsrfToken csrf = fetchCsrfToken();
 
-        MvcResult refreshResult = mockMvc.perform(post("/api/v1/auth/refresh")
+        MvcResult refreshResult = mockMvc.perform(withCsrf(post("/api/v1/auth/refresh"), csrf)
                         .cookie(new Cookie("refresh_token", user.refreshToken())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token", not(emptyOrNullString())))
@@ -128,19 +170,20 @@ class SecurityIntegrationTest {
         assertNotEquals(user.refreshToken(), rotated);
 
         // Reusing the already-rotated token must fail and revoke every active session.
-        mockMvc.perform(post("/api/v1/auth/refresh")
+        mockMvc.perform(withCsrf(post("/api/v1/auth/refresh"), csrf)
                         .cookie(new Cookie("refresh_token", user.refreshToken())))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401));
 
-        mockMvc.perform(post("/api/v1/auth/refresh")
+        mockMvc.perform(withCsrf(post("/api/v1/auth/refresh"), csrf)
                         .cookie(new Cookie("refresh_token", rotated)))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     void refreshWithoutCookieReturns401Json() throws Exception {
-        mockMvc.perform(post("/api/v1/auth/refresh"))
+        CsrfToken csrf = fetchCsrfToken();
+        mockMvc.perform(withCsrf(post("/api/v1/auth/refresh"), csrf))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.status").value(401))
@@ -150,8 +193,9 @@ class SecurityIntegrationTest {
     @Test
     void logoutRevokesRefreshTokenAndClearsCookie() throws Exception {
         RegisteredUser user = register(uniqueEmail(), "Password123");
+        CsrfToken csrf = fetchCsrfToken();
 
-        MvcResult logoutResult = mockMvc.perform(post("/api/v1/auth/logout")
+        MvcResult logoutResult = mockMvc.perform(withCsrf(post("/api/v1/auth/logout"), csrf)
                         .cookie(new Cookie("refresh_token", user.refreshToken())))
                 .andExpect(status().isNoContent())
                 .andReturn();
@@ -160,20 +204,21 @@ class SecurityIntegrationTest {
         assertNotNull(setCookie);
         assertTrue(setCookie.contains("Max-Age=0"));
 
-        mockMvc.perform(post("/api/v1/auth/refresh")
+        mockMvc.perform(withCsrf(post("/api/v1/auth/refresh"), csrf)
                         .cookie(new Cookie("refresh_token", user.refreshToken())))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     void loginReturnsGenericErrorForInvalidCredentialsAndSetsCookieOnSuccess() throws Exception {
-        mockMvc.perform(post("/api/v1/auth/login")
+        CsrfToken csrf = fetchCsrfToken();
+        mockMvc.perform(withCsrf(post("/api/v1/auth/login"), csrf)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"customer@ecommerce.com\",\"password\":\"WrongPass123\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("Invalid email or password"));
 
-        mockMvc.perform(post("/api/v1/auth/login")
+        mockMvc.perform(withCsrf(post("/api/v1/auth/login"), csrf)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"customer@ecommerce.com\",\"password\":\"Customer@123\"}"))
                 .andExpect(status().isOk())
@@ -187,8 +232,9 @@ class SecurityIntegrationTest {
         String payload = """
                 {"name":"Weak Password","email":"%s","password":"abcdefgh"}
                 """.formatted(uniqueEmail());
+        CsrfToken csrf = fetchCsrfToken();
 
-        mockMvc.perform(post("/api/v1/auth/register")
+        mockMvc.perform(withCsrf(post("/api/v1/auth/register"), csrf)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(payload))
                 .andExpect(status().isBadRequest())
@@ -207,8 +253,9 @@ class SecurityIntegrationTest {
         String payload = """
                 {"name":"Security Test","email":"%s","password":"%s"}
                 """.formatted(email, password);
+        CsrfToken csrf = fetchCsrfToken();
 
-        MvcResult result = mockMvc.perform(post("/api/v1/auth/register")
+        MvcResult result = mockMvc.perform(withCsrf(post("/api/v1/auth/register"), csrf)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(payload))
                 .andExpect(status().isCreated())
@@ -227,6 +274,21 @@ class SecurityIntegrationTest {
         return new RegisteredUser(accessToken, extractCookieValue(setCookie), email);
     }
 
+    private CsrfToken fetchCsrfToken() throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/v1/auth/csrf"))
+                .andExpect(status().isOk())
+                .andReturn();
+        Cookie cookie = result.getResponse().getCookie("XSRF-TOKEN");
+        assertNotNull(cookie, "CSRF bootstrap should set the XSRF-TOKEN cookie");
+        String token = JsonPath.read(result.getResponse().getContentAsString(), "$.token");
+        assertEquals(cookie.getValue(), token);
+        return new CsrfToken(token, cookie);
+    }
+
+    private MockHttpServletRequestBuilder withCsrf(MockHttpServletRequestBuilder builder, CsrfToken csrf) {
+        return builder.cookie(csrf.cookie()).header("X-XSRF-TOKEN", csrf.value());
+    }
+
     private String extractCookieValue(String setCookie) {
         Matcher matcher = COOKIE_VALUE.matcher(setCookie);
         assertTrue(matcher.find(), "Set-Cookie header should contain the refresh token");
@@ -238,5 +300,8 @@ class SecurityIntegrationTest {
     }
 
     private record RegisteredUser(String accessToken, String refreshToken, String email) {
+    }
+
+    private record CsrfToken(String value, Cookie cookie) {
     }
 }

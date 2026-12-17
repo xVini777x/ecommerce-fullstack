@@ -214,7 +214,7 @@ cd ecommerce-api
 ./mvnw -B verify
 ```
 
-Isso compila, roda os testes e gera o relatório de cobertura do JaCoCo em `target/site/jacoco/`. A suíte cobre os services (produto, pedido, refresh token, JWT), o fluxo completo de compra e cenários de segurança com MockMvc: 401/403 em JSON, headers, CORS, cookies, rotação e reuso de refresh token, RBAC, validação de senha e rate limiting. O teste com PostgreSQL real via Testcontainers é pulado automaticamente se o Docker não estiver disponível.
+Isso compila, roda os testes e gera o relatório de cobertura do JaCoCo em `target/site/jacoco/`. A suíte cobre os services (produto, pedido, refresh token, JWT), o fluxo completo de compra e cenários de segurança com MockMvc: 401/403 em JSON, headers, CORS, CSRF (bootstrap, rejeição sem token e token divergente), cookies, rotação e reuso de refresh token, RBAC, validação de senha e rate limiting. O teste com PostgreSQL real via Testcontainers é pulado automaticamente se o Docker não estiver disponível.
 
 Frontend:
 
@@ -232,7 +232,7 @@ Os workflows ficam em `.github/workflows/`:
 - `security.yml`: CodeQL (Java e TypeScript), Trivy no repositório e nas imagens, Gitleaks para procurar segredos no histórico e dependency review em pull requests.
 - `dependabot.yml`: atualizações semanais de Maven, npm, GitHub Actions e imagens Docker.
 
-Além disso, a aplicação aplica rate limit nos endpoints de autenticação, valida CORS por allowlist, envia headers de segurança (CSP, HSTS, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), usa BCrypt com custo 12, valida os DTOs de entrada e devolve erros padronizados com um `requestId` para correlação de logs. O detalhamento está em [`docs/SECURITY.md`](docs/SECURITY.md).
+Além disso, a aplicação aplica rate limit nos endpoints de autenticação, valida CORS por allowlist, protege mutações com CSRF double-submit (`XSRF-TOKEN` + `X-XSRF-TOKEN`), envia headers de segurança (CSP, HSTS, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), usa BCrypt com custo 12, valida os DTOs de entrada, evita dados controlados pelo cliente em logs de segurança e devolve erros padronizados com um `requestId` para correlação de logs. O detalhamento está em [`docs/SECURITY.md`](docs/SECURITY.md).
 
 ## Licença
 

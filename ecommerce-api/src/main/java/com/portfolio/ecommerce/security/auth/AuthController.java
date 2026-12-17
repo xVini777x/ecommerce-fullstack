@@ -1,6 +1,7 @@
 package com.portfolio.ecommerce.security.auth;
 
 import com.portfolio.ecommerce.security.auth.dto.AuthResponse;
+import com.portfolio.ecommerce.security.auth.dto.CsrfTokenResponse;
 import com.portfolio.ecommerce.security.auth.dto.LoginRequest;
 import com.portfolio.ecommerce.security.auth.dto.RegisterRequest;
 import com.portfolio.ecommerce.security.token.InvalidRefreshTokenException;
@@ -12,7 +13,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,6 +30,14 @@ public class AuthController {
 
     private final AuthService authService;
     private final RefreshTokenCookieService cookieService;
+
+    @Operation(summary = "Bootstrap the XSRF-TOKEN cookie and return the CSRF token for the SPA")
+    @GetMapping("/csrf")
+    public CsrfTokenResponse csrf(CsrfToken csrfToken) {
+        // Reading the token forces the deferred token to be generated and the
+        // readable XSRF-TOKEN cookie to be set on the response.
+        return new CsrfTokenResponse(csrfToken.getToken(), csrfToken.getHeaderName());
+    }
 
     @Operation(summary = "Register a new customer account")
     @PostMapping("/register")

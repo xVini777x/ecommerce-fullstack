@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   AuthResponse,
+  CsrfTokenResponse,
   LoginRequest,
   RegisterRequest,
 } from '../models/auth.models';
@@ -14,6 +15,14 @@ export class AuthApiService {
   private readonly baseUrl = `${environment.apiUrl}/auth`;
   // Required so the browser stores/sends the HttpOnly refresh cookie.
   private readonly cookieOptions = { withCredentials: true };
+
+  /**
+   * Fetches the CSRF token and forces the backend to set the readable
+   * XSRF-TOKEN cookie before any state-changing request is sent.
+   */
+  csrf(): Observable<CsrfTokenResponse> {
+    return this.http.get<CsrfTokenResponse>(`${this.baseUrl}/csrf`, this.cookieOptions);
+  }
 
   login(payload: LoginRequest): Observable<AuthResponse> {
     return this.http.post<AuthResponse>(`${this.baseUrl}/login`, payload, this.cookieOptions);

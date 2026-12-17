@@ -127,6 +127,8 @@ export const AuthStore = signalStore(
          */
         async restore(): Promise<void> {
           try {
+            // Bootstrap the XSRF-TOKEN cookie before the refresh POST.
+            await firstValueFrom(api.csrf());
             await firstValueFrom(refreshAccessToken());
           } catch {
             clearLocalSession();

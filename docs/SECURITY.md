@@ -32,8 +32,9 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 | Ameaça | Mitigação implementada |
 |--------|------------------------|
 | Roubo de token via XSS | Access token somente em memória; refresh token em cookie `HttpOnly` + `SameSite=Strict`; CSP restritiva |
-| CSRF em endpoints autenticados | API stateless baseada em `Authorization: Bearer`; cookie de refresh restrito a `/api/v1/auth` e `SameSite=Strict`; CORS com allowlist explícita |
+| CSRF em endpoints com cookies e mutações | Proteção double-submit do Spring Security: cookie `XSRF-TOKEN` legível por JS + header `X-XSRF-TOKEN` obrigatório em todo método não seguro (inclusive `/api/v1/auth/**`); refresh token em cookie `HttpOnly` + `SameSite=Strict` restrito a `/api/v1/auth`; CORS com allowlist explícita |
 | Força bruta / credential stuffing | Rate limiting por IP em `/api/v1/auth/**` (429 + `Retry-After`); mensagem genérica de credenciais inválidas; BCrypt custo 12; senha mínima de 8 caracteres com letra e número |
+| Forja de logs (log injection) | Logs de segurança não registram URI nem IP/`X-Forwarded-For` controlados pelo cliente; usam apenas o `requestId` validado (`UUID` ou `[A-Za-z0-9-]{8,64}`) no MDC |
 | Reuso de refresh token roubado | Rotação a cada refresh + detecção de reuso: reapresentar token revogado revoga **todas** as sessões do usuário |
 | Sequestro de sessão de longa duração | Access token de 15 minutos; refresh token com validade de 7 dias, revogável no logout |
 | Escalada de privilégios (IDOR/BOLA) | Verificação de propriedade em pedidos/carrinho + RBAC (`@PreAuthorize` e regras no `SecurityFilterChain`) |
@@ -58,6 +59,7 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 - **Rotação e detecção de reuso**: `POST /api/v1/auth/refresh` revoga o token apresentado e emite um novo par. Se um token já revogado for apresentado novamente, todos os tokens ativos do usuário são revogados (possível roubo de token).
 - **Logout**: `POST /api/v1/auth/logout` revoga o refresh token no servidor e limpa o cookie (`Max-Age=0`).
 - **Cookie de refresh**: `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth`, `Secure` configurável (`COOKIE_SECURE`, default `true` no profile `prod`).
+- **Proteção CSRF (double-submit)**: `CsrfFilter` habilitado com `CookieCsrfTokenRepository.withHttpOnlyFalse()` e `CsrfTokenRequestAttributeHandler`. O cookie `XSRF-TOKEN` (`SameSite=Strict`, `Secure` conforme `COOKIE_SECURE`, `Path=/`) é materializado por `GET /api/v1/auth/csrf` e comparado em tempo constante com o header `X-XSRF-TOKEN` em todos os métodos não seguros (POST/PUT/PATCH/DELETE), incluindo login, cadastro, refresh e logout. O endpoint de bootstrap é isento do rate limit de autenticação e o header é permitido no CORS.
 - **Limpeza periódica** de tokens expirados via job agendado (`@Scheduled`).
 - **Senhas**: BCrypt com custo 12; nunca retornadas nas respostas; política de senha no cadastro (8–100 caracteres, ao menos uma letra e um número).
 - **Enumeração de usuários**: login retorna a mesma mensagem genérica para e-mail inexistente ou senha incorreta.
@@ -88,6 +90,7 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 
 - `AuthRateLimitFilter`: janela deslizante de 60 segundos por IP em `/api/v1/auth/**`, configurável (`AUTH_RATE_LIMIT`, `RATE_LIMIT_ENABLED`). Excesso retorna `429` com `Retry-After` e corpo `ApiError`. O IP confiável só usa `X-Forwarded-For` quando `TRUST_FORWARDED_FOR=true` (habilitado no profile `prod` atrás do Nginx, que sobrescreve o header).
 - `RequestIdFilter`: reutiliza `X-Request-Id` quando seguro (`[A-Za-z0-9-]{8,64}`) ou gera um UUID; devolve no header, no MDC (logs) e no campo `requestId` dos erros.
+- **Sanitização de logs**: mensagens de log de segurança (rate limit, violação de integridade, exceções não tratadas) não interpolam URI nem IP controlados pelo cliente; registram apenas o `requestId` validado, evitando injeção/forja de linhas de log.
 
 #### Observabilidade e configuração
 
@@ -99,13 +102,14 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 ### 2.2 Frontend (`frontend`)
 
 - **Access token apenas em memória** no `AuthStore` (NgRx Signals). O `localStorage` guarda somente nome, e-mail e papel (`vnm.user`).
-- **Sessão restaurada via cookie `HttpOnly`**: `provideAppInitializer` chama `AuthStore.restore()` (`/auth/refresh`) antes do roteador avaliar os guards.
+- **Sessão restaurada via cookie `HttpOnly`**: `provideAppInitializer` chama `AuthStore.restore()`, que busca `GET /auth/csrf` (garantindo o cookie `XSRF-TOKEN`) e só então executa `/auth/refresh`, antes do roteador avaliar os guards.
 - **Interceptor funcional**:
   - anexa `Authorization: Bearer` às chamadas da API;
+  - em métodos que mutam estado (POST/PUT/PATCH/DELETE), lê o cookie `XSRF-TOKEN` e envia `X-XSRF-TOKEN` com `withCredentials: true` (inclusive para `/auth/**` e em dev cross-port);
   - em `401`, faz refresh **single-flight** (requisições concorrentes compartilham a mesma chamada) e repete a requisição original uma única vez (`AUTH_RETRY` evita loops);
   - se o refresh falhar, limpa a sessão local e redireciona para `/entrar?expired=1`;
-  - nunca intercepta endpoints `/auth/**`.
-- **`withCredentials: true`** nas chamadas de autenticação para enviar/receber o cookie de refresh.
+  - não aplica Bearer nem retry de refresh nos endpoints `/auth/**`.
+- **`withCredentials: true`** nas chamadas de autenticação para enviar/receber os cookies de refresh e CSRF.
 - **XSS/CSP**: CSP em `index.html` (meta) e no Nginx (header), `script-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`; Angular escapa interpolações por padrão; nenhum uso de `bypassSecurityTrust*`.
 - **Validação de cadastro** alinhada ao backend (senha 8–100, letra + número); tradução das novas mensagens de erro (inclusive 429 e sessão expirada).
 - **Proxy same-origin em produção**: `environment.prod.ts` usa `apiUrl: '/api/v1'`, servido pelo Nginx — elimina CORS e mantém o cookie como first-party.
@@ -117,7 +121,7 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
   - `api` sem porta publicada, acessível apenas pela rede `edge` via Nginx, usando `SPRING_PROFILES_ACTIVE=prod`;
   - `web` (Nginx) é o único serviço com porta pública (`WEB_PORT`, default `8080`).
 - `frontend/nginx.conf`: headers de segurança (CSP com `frame-ancestors 'none'`, HSTS, `X-Frame-Options`, `Permissions-Policy`, `COOP`, `CORP`), `server_tokens off`, `client_max_body_size 1m`, bloqueio de `/actuator/` com 404, fallback de SPA e proxy `/api/` com `X-Forwarded-For` sobrescrito.
-- Imagens executam como **non-root** (`spring` no backend; `nginx-unprivileged` no frontend).
+- Imagens executam como **non-root** (`spring` no backend; `USER 101:101` explícito no frontend). O build aplica patches de SO (`apt-get upgrade` na base `eclipse-temurin:21-jre-noble` e `apk upgrade --no-cache` na `nginx-unprivileged:1.31-alpine`) para reduzir CVEs de pacotes do sistema apontadas pelo Trivy.
 - `.env.example` documenta todas as variáveis; `.env` está no `.gitignore`; compose falha com mensagem clara se `POSTGRES_PASSWORD`, `REDIS_PASSWORD` ou `JWT_SECRET` não forem definidos.
 - Nenhum segredo real é versionado; placeholders de desenvolvimento/teste estão isolados no `.gitleaks.toml`.
 
@@ -138,7 +142,7 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 
 | Categoria | Como o projeto endereça |
 |-----------|--------------------------|
-| **A01 Broken Access Control** | RBAC no `SecurityFilterChain` + `@PreAuthorize`; verificação de propriedade em pedidos; Actuator restrito; CORS allowlist; 401/403 em JSON; testes de integração de autorização |
+| **A01 Broken Access Control** | RBAC no `SecurityFilterChain` + `@PreAuthorize`; verificação de propriedade em pedidos; Actuator restrito; CORS allowlist; CSRF double-submit em todos os métodos não seguros; 401/403 em JSON; testes de integração de autorização |
 | **A02 Cryptographic Failures** | BCrypt custo 12; refresh tokens opacos de 256 bits armazenados como hash SHA-256; segredo JWT mínimo de 32 bytes; cookie `Secure` em produção; HSTS; segredos fora do repositório |
 | **A03 Injection** | Spring Data JPA parametrizado; validação de entrada; ordenação validada (400); sem construção dinâmica de SQL/JPQL; CSP restritiva no frontend |
 | **A04 Insecure Design** | Access token curto + refresh com rotação/reuso; limites de payload/paginação; rate limit no login; mensagens genéricas; profile `prod` fail-fast |
@@ -146,7 +150,7 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 | **A06 Vulnerable and Outdated Components** | Dependabot, CodeQL, Trivy (fs e imagens), dependency review, JaCoCo e testes automatizados |
 | **A07 Identification and Authentication Failures** | Política de senha, BCrypt, mensagens genéricas, rate limiting com `Retry-After`, expiração curta de access token, revogação de refresh no logout e por reuso |
 | **A08 Software and Data Integrity Failures** | Dependabot + dependency review; builds reproduzíveis via Maven Wrapper e `npm ci`; pipeline de CI obrigatória |
-| **A09 Security Logging and Monitoring Failures** | `requestId` em logs e respostas; métricas de autenticação, pedidos e pagamentos no Prometheus; logs de reuso de refresh token e rate limit excedido |
+| **A09 Security Logging and Monitoring Failures** | `requestId` validado em logs e respostas; logs de segurança sem dados controlados pelo cliente (anti log injection); métricas de autenticação, pedidos e pagamentos no Prometheus; logs de reuso de refresh token e rate limit excedido |
 | **A10 Server-Side Request Forgery** | Não há requisições outbound controladas por entrada do usuário; pagamento é simulado internamente |
 
 ---
@@ -157,7 +161,7 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 |-----------|------------------|----------------------|
 | Rate limit em memória (por instância) | Não é compartilhado entre réplicas | Migrar para Redis + Bucket4j (ou gateway/LB) |
 | JWT HS256 com segredo simétrico | Rotação de chave exige redistribuir o mesmo segredo | RS256/ES256 com JWKS e rotação de chaves |
-| Refresh token em cookie `SameSite=Strict` | Em dev cross-port `localhost` funciona por ser same-site; se front e API ficarem em domínios diferentes será necessário `SameSite=None; Secure` + CORS restrito | Manter same-origin via proxy (como no compose) ou usar `SameSite=Lax` com CSRF token dedicado |
+| Cookies cross-site (front e API em domínios distintos) | Em dev cross-port `localhost` funciona por ser same-site; domínios distintos exigiriam `SameSite=None; Secure`, CORS restrito e cookies de terceiros | Manter same-origin via proxy reverso (como no compose); a proteção CSRF já usa token double-submit dedicado |
 | Sem MFA para administradores | Conta admin comprometida tem alto impacto | TOTP/WebAuthn para `ADMIN` |
 | Sem trilha de auditoria persistente | Logs de segurança ficam apenas no stdout | Audit log estruturado (JSON) + retenção/SIEM |
 | Sem bloqueio de conta por tentativas | Rate limit mitiga, mas não bloqueia usuário específico | Lockout progressivo ou CAPTCHA após N falhas |

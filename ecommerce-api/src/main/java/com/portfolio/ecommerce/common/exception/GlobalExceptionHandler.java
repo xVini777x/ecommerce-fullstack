@@ -119,13 +119,17 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiError> handleDataIntegrity(
             DataIntegrityViolationException ex, HttpServletRequest request) {
-        log.warn("Data integrity violation on {}", request.getRequestURI(), ex);
+        // Avoid logging the raw request URI (client-controlled) to prevent log injection;
+        // the requestId comes from the validated RequestIdFilter correlation id.
+        log.warn("Data integrity violation (requestId={})", MDC.get(RequestIdFilter.MDC_KEY), ex);
         return build(HttpStatus.CONFLICT, "The operation violates a data integrity constraint", request, null);
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleGeneric(Exception ex, HttpServletRequest request) {
-        log.error("Unhandled exception on {}", request.getRequestURI(), ex);
+        // Avoid logging the raw request URI (client-controlled) to prevent log injection;
+        // the requestId comes from the validated RequestIdFilter correlation id.
+        log.error("Unhandled exception (requestId={})", MDC.get(RequestIdFilter.MDC_KEY), ex);
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred", request, null);
     }
 

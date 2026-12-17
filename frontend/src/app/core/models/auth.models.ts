@@ -24,3 +24,8 @@ export interface RegisterRequest {
   email: string;
   password: string;
 }
+
+export interface CsrfTokenResponse {
+  token: string;
+  headerName: string;
+}

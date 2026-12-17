@@ -49,10 +49,14 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         this.objectMapper = objectMapper;
     }
 
+    private static final String CSRF_BOOTSTRAP_PATH = "/api/v1/auth/csrf";
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
+        String path = request.getRequestURI();
         return !securityProperties.rateLimitEnabled()
-                || !request.getRequestURI().startsWith("/api/v1/auth/");
+                || !path.startsWith("/api/v1/auth/")
+                || CSRF_BOOTSTRAP_PATH.equals(path);
     }
 
     @Override
@@ -82,7 +86,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             retryAfterSeconds = Math.max(1L, ((oldest + WINDOW_MS - now) + 999L) / 1000L);
         }
 
-        log.warn("Rate limit exceeded for auth endpoint {} from client {}", request.getRequestURI(), clientKey);
+        // Log only server-validated correlation data; request paths and client
+        // addresses are user-controlled and must never reach the log sink.
+        log.warn("Rate limit exceeded for auth endpoint (requestId={})", MDC.get(RequestIdFilter.MDC_KEY));
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(retryAfterSeconds));
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
