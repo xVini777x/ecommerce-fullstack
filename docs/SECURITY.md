@@ -1,0 +1,173 @@
+# Documento de Segurança
+
+Este documento descreve o modelo de ameaças, os controles de segurança implementados de ponta a ponta e as limitações conhecidas do projeto. O objetivo é demonstrar, de forma prática, como decisões de segurança foram aplicadas no backend, no frontend, na infraestrutura e na pipeline de CI.
+
+---
+
+## 1. Modelo de ameaças (resumo)
+
+### Ativos protegidos
+
+| Ativo | Impacto se comprometido |
+|-------|--------------------------|
+| Credenciais dos usuários (senhas) | Sequestro de conta, reutilização de senha em outros serviços |
+| Sessões (access e refresh tokens) | Acesso não autorizado em nome do usuário |
+| Contas administrativas | Alteração/exclusão de catálogo, mudança de status de pedidos, acesso a métricas |
+| Dados de pedidos e carrinho | Exposição de dados pessoais e histórico de compras |
+| Segredos de infraestrutura (JWT, banco, Redis) | Forja de tokens, acesso direto aos dados |
+| Disponibilidade da API | Indisponibilidade da loja, custo de recursos |
+
+### Atores e fronteiras de confiança
+
+- **Usuário anônimo na internet** — acessa catálogo público e endpoints de autenticação.
+- **Usuário autenticado (`CUSTOMER`)** — acessa apenas seus próprios dados de carrinho e pedidos.
+- **Administrador (`ADMIN`)** — gerencia catálogo, pedidos e métricas.
+- **Atacante oportunista / automatizado** — força bruta, credential stuffing, varredura de segredos e dependências vulneráveis.
+- **Atacante com execução de JavaScript no navegador (XSS)** — alvo clássico de roubo de tokens em `localStorage`.
+
+Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede interna). A API e os dados jamais são expostos diretamente na composição de produção.
+
+### Principais ameaças e mitigações
+
+| Ameaça | Mitigação implementada |
+|--------|------------------------|
+| Roubo de token via XSS | Access token somente em memória; refresh token em cookie `HttpOnly` + `SameSite=Strict`; CSP restritiva |
+| CSRF em endpoints autenticados | API stateless baseada em `Authorization: Bearer`; cookie de refresh restrito a `/api/v1/auth` e `SameSite=Strict`; CORS com allowlist explícita |
+| Força bruta / credential stuffing | Rate limiting por IP em `/api/v1/auth/**` (429 + `Retry-After`); mensagem genérica de credenciais inválidas; BCrypt custo 12; senha mínima de 8 caracteres com letra e número |
+| Reuso de refresh token roubado | Rotação a cada refresh + detecção de reuso: reapresentar token revogado revoga **todas** as sessões do usuário |
+| Sequestro de sessão de longa duração | Access token de 15 minutos; refresh token com validade de 7 dias, revogável no logout |
+| Escalada de privilégios (IDOR/BOLA) | Verificação de propriedade em pedidos/carrinho + RBAC (`@PreAuthorize` e regras no `SecurityFilterChain`) |
+| Exposição de segredos e endpoints internos | Profile `prod` falha sem segredos; Swagger e seed desligados por padrão; Actuator restrito a `ADMIN` e bloqueado no Nginx; `.env` fora do Git; Gitleaks na CI |
+| Vazamento de informações em erros | `ApiError` padronizado com mensagens genéricas, sem stacktrace; `server.error.include-*: never`; health sem detalhes |
+| DoS / abuso de payload e paginação | `max-page-size: 100`, limites `@Size`/`@Max` nos DTOs, `client_max_body_size 1m` no Nginx, `max` de itens no carrinho |
+| Injeção (SQL/JPQL) | Spring Data JPA com queries parametrizadas; ordenação inválida rejeitada com 400 |
+| Dependências vulneráveis | Dependabot + CodeQL + Trivy (fs e imagens) + dependency review em PRs |
+| Container comprometido | Usuários non-root, imagens enxutas, rede interna sem portas públicas para banco/cache, Redis com senha |
+
+---
+
+## 2. Controles implementados
+
+### 2.1 Backend (`ecommerce-api`)
+
+#### Autenticação e sessão
+
+- **Access token JWT** assinado com HMAC-SHA256 (`jjwt 0.13`), com `iss`, `jti`, `sub`, `roles`, `iat` e `exp`. Validade padrão de **15 minutos** (`JWT_EXPIRATION_MS`). A validação verifica assinatura, issuer e expiração.
+- **Segredo mínimo obrigatório**: `JwtProperties` rejeita segredos com menos de 32 bytes no startup.
+- **Refresh token opaco**: 256 bits de aleatoriedade criptográfica (`SecureRandom`), armazenado no banco **apenas como hash SHA-256** (`refresh_tokens`, migration `V3__refresh_tokens.sql`). O valor bruto existe somente no cookie do cliente.
+- **Rotação e detecção de reuso**: `POST /api/v1/auth/refresh` revoga o token apresentado e emite um novo par. Se um token já revogado for apresentado novamente, todos os tokens ativos do usuário são revogados (possível roubo de token).
+- **Logout**: `POST /api/v1/auth/logout` revoga o refresh token no servidor e limpa o cookie (`Max-Age=0`).
+- **Cookie de refresh**: `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth`, `Secure` configurável (`COOKIE_SECURE`, default `true` no profile `prod`).
+- **Limpeza periódica** de tokens expirados via job agendado (`@Scheduled`).
+- **Senhas**: BCrypt com custo 12; nunca retornadas nas respostas; política de senha no cadastro (8–100 caracteres, ao menos uma letra e um número).
+- **Enumeração de usuários**: login retorna a mesma mensagem genérica para e-mail inexistente ou senha incorreta.
+
+#### Autorização
+
+- `SecurityFilterChain` stateless (`SessionCreationPolicy.STATELESS`) com:
+  - público: `/api/v1/auth/**`, catálogo (`GET /api/v1/products/**`, `/api/v1/categories/**`), Swagger, `/actuator/health`, `/error`;
+  - `ADMIN`: `/actuator/**` (exceto health), `GET /api/v1/products/stats`, CRUD de produtos e categorias, mudança de status de pedido;
+  - autenticado: carrinho e pedidos, com verificação de propriedade na camada de serviço.
+- `@EnableMethodSecurity` + `@PreAuthorize("hasRole('ADMIN')")` como segunda camada de defesa.
+- **CORS**: allowlist explícita via `CORS_ALLOWED_ORIGINS`; o valor `*` é rejeitado no startup (incompatível com `allowCredentials`).
+
+#### Proteção de entrada e respostas de erro
+
+- Bean Validation em todos os DTOs de entrada (tamanhos máximos, faixas numéricas, formato de e-mail, política de senha, quantidade máxima no carrinho).
+- `spring.data.web.pageable.max-page-size: 100`; propriedade de ordenação inválida retorna `400`.
+- `GlobalExceptionHandler` centraliza as respostas no formato `ApiError`: `timestamp`, `status`, `error`, `message`, `path`, `fieldErrors`, `requestId`. Exceções não tratadas retornam mensagem genérica e são registradas no log do servidor.
+- `AuthenticationEntryPoint` e `AccessDeniedHandler` próprios retornam **401/403 em JSON** (sem HTML nem stacktrace).
+- `server.error.include-message/stacktrace/binding-errors: never`.
+
+#### Headers de segurança
+
+- `SecurityHeadersFilter`: CSP `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'` para `/api/**`; CSP compatível com Swagger UI para a documentação.
+- Spring Security: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` restritiva, HSTS (`max-age=31536000; includeSubDomains`).
+
+#### Rate limiting e correlação
+
+- `AuthRateLimitFilter`: janela deslizante de 60 segundos por IP em `/api/v1/auth/**`, configurável (`AUTH_RATE_LIMIT`, `RATE_LIMIT_ENABLED`). Excesso retorna `429` com `Retry-After` e corpo `ApiError`. O IP confiável só usa `X-Forwarded-For` quando `TRUST_FORWARDED_FOR=true` (habilitado no profile `prod` atrás do Nginx, que sobrescreve o header).
+- `RequestIdFilter`: reutiliza `X-Request-Id` quando seguro (`[A-Za-z0-9-]{8,64}`) ou gera um UUID; devolve no header, no MDC (logs) e no campo `requestId` dos erros.
+
+#### Observabilidade e configuração
+
+- Spring Boot Actuator com `health` (detalhes ocultos), `info` e `prometheus`; demais endpoints não expostos e todos (exceto health) exigem `ADMIN`.
+- `MetricsEventListener`: contadores Micrometer para pedidos criados, pagamentos processados, mudanças de status e tentativas de autenticação (sucesso/falha).
+- Profile `prod` (`application-prod.yml`): exige `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`, `JWT_SECRET` e `CORS_ALLOWED_ORIGINS` por variável de ambiente (sem defaults inseguros); `COOKIE_SECURE=true` por padrão; Swagger e seed desabilitados por padrão.
+- Flyway gerencia o schema; Hibernate apenas valida (`ddl-auto: validate`).
+
+### 2.2 Frontend (`frontend`)
+
+- **Access token apenas em memória** no `AuthStore` (NgRx Signals). O `localStorage` guarda somente nome, e-mail e papel (`vnm.user`).
+- **Sessão restaurada via cookie `HttpOnly`**: `provideAppInitializer` chama `AuthStore.restore()` (`/auth/refresh`) antes do roteador avaliar os guards.
+- **Interceptor funcional**:
+  - anexa `Authorization: Bearer` às chamadas da API;
+  - em `401`, faz refresh **single-flight** (requisições concorrentes compartilham a mesma chamada) e repete a requisição original uma única vez (`AUTH_RETRY` evita loops);
+  - se o refresh falhar, limpa a sessão local e redireciona para `/entrar?expired=1`;
+  - nunca intercepta endpoints `/auth/**`.
+- **`withCredentials: true`** nas chamadas de autenticação para enviar/receber o cookie de refresh.
+- **XSS/CSP**: CSP em `index.html` (meta) e no Nginx (header), `script-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`; Angular escapa interpolações por padrão; nenhum uso de `bypassSecurityTrust*`.
+- **Validação de cadastro** alinhada ao backend (senha 8–100, letra + número); tradução das novas mensagens de erro (inclusive 429 e sessão expirada).
+- **Proxy same-origin em produção**: `environment.prod.ts` usa `apiUrl: '/api/v1'`, servido pelo Nginx — elimina CORS e mantém o cookie como first-party.
+
+### 2.3 Infraestrutura
+
+- `docker-compose.yml` na raiz:
+  - `postgres` e `redis` em rede `backend` **interna**, sem portas publicadas; Redis protegido por senha;
+  - `api` sem porta publicada, acessível apenas pela rede `edge` via Nginx, usando `SPRING_PROFILES_ACTIVE=prod`;
+  - `web` (Nginx) é o único serviço com porta pública (`WEB_PORT`, default `8080`).
+- `frontend/nginx.conf`: headers de segurança (CSP com `frame-ancestors 'none'`, HSTS, `X-Frame-Options`, `Permissions-Policy`, `COOP`, `CORP`), `server_tokens off`, `client_max_body_size 1m`, bloqueio de `/actuator/` com 404, fallback de SPA e proxy `/api/` com `X-Forwarded-For` sobrescrito.
+- Imagens executam como **non-root** (`spring` no backend; `nginx-unprivileged` no frontend).
+- `.env.example` documenta todas as variáveis; `.env` está no `.gitignore`; compose falha com mensagem clara se `POSTGRES_PASSWORD`, `REDIS_PASSWORD` ou `JWT_SECRET` não forem definidos.
+- Nenhum segredo real é versionado; placeholders de desenvolvimento/teste estão isolados no `.gitleaks.toml`.
+
+### 2.4 CI/CD e cadeia de suprimentos
+
+- `.github/workflows/ci.yml`: build + testes do backend (com Testcontainers e JaCoCo), build + testes do frontend e build das duas imagens Docker.
+- `.github/workflows/security.yml`:
+  - **CodeQL** com queries `security-extended` para `java-kotlin` (build manual) e `javascript-typescript`;
+  - **Trivy** para filesystem/misconfig/segredos e para as imagens da API e do frontend, com SARIF enviado ao GitHub Code Scanning;
+  - **Gitleaks** para detecção de segredos no histórico;
+  - **dependency-review-action** em pull requests, falhando em vulnerabilidades `high` ou superiores.
+- Workflows com `permissions` mínimas e `concurrency` no CI.
+- **Dependabot** semanal para Maven, npm, GitHub Actions e Docker, com agrupamento de minor/patch.
+
+---
+
+## 3. Mapeamento com OWASP Top 10 (2021)
+
+| Categoria | Como o projeto endereça |
+|-----------|--------------------------|
+| **A01 Broken Access Control** | RBAC no `SecurityFilterChain` + `@PreAuthorize`; verificação de propriedade em pedidos; Actuator restrito; CORS allowlist; 401/403 em JSON; testes de integração de autorização |
+| **A02 Cryptographic Failures** | BCrypt custo 12; refresh tokens opacos de 256 bits armazenados como hash SHA-256; segredo JWT mínimo de 32 bytes; cookie `Secure` em produção; HSTS; segredos fora do repositório |
+| **A03 Injection** | Spring Data JPA parametrizado; validação de entrada; ordenação validada (400); sem construção dinâmica de SQL/JPQL; CSP restritiva no frontend |
+| **A04 Insecure Design** | Access token curto + refresh com rotação/reuso; limites de payload/paginação; rate limit no login; mensagens genéricas; profile `prod` fail-fast |
+| **A05 Security Misconfiguration** | Headers de segurança, CORS allowlist, Swagger/seed desligados em prod, actuator com `show-details: never`, `server_tokens off`, containers non-root, `.env` ignorado |
+| **A06 Vulnerable and Outdated Components** | Dependabot, CodeQL, Trivy (fs e imagens), dependency review, JaCoCo e testes automatizados |
+| **A07 Identification and Authentication Failures** | Política de senha, BCrypt, mensagens genéricas, rate limiting com `Retry-After`, expiração curta de access token, revogação de refresh no logout e por reuso |
+| **A08 Software and Data Integrity Failures** | Dependabot + dependency review; builds reproduzíveis via Maven Wrapper e `npm ci`; pipeline de CI obrigatória |
+| **A09 Security Logging and Monitoring Failures** | `requestId` em logs e respostas; métricas de autenticação, pedidos e pagamentos no Prometheus; logs de reuso de refresh token e rate limit excedido |
+| **A10 Server-Side Request Forgery** | Não há requisições outbound controladas por entrada do usuário; pagamento é simulado internamente |
+
+---
+
+## 4. Limitações conhecidas e roadmap
+
+| Limitação | Risco / contexto | Evolução recomendada |
+|-----------|------------------|----------------------|
+| Rate limit em memória (por instância) | Não é compartilhado entre réplicas | Migrar para Redis + Bucket4j (ou gateway/LB) |
+| JWT HS256 com segredo simétrico | Rotação de chave exige redistribuir o mesmo segredo | RS256/ES256 com JWKS e rotação de chaves |
+| Refresh token em cookie `SameSite=Strict` | Em dev cross-port `localhost` funciona por ser same-site; se front e API ficarem em domínios diferentes será necessário `SameSite=None; Secure` + CORS restrito | Manter same-origin via proxy (como no compose) ou usar `SameSite=Lax` com CSRF token dedicado |
+| Sem MFA para administradores | Conta admin comprometida tem alto impacto | TOTP/WebAuthn para `ADMIN` |
+| Sem trilha de auditoria persistente | Logs de segurança ficam apenas no stdout | Audit log estruturado (JSON) + retenção/SIEM |
+| Sem bloqueio de conta por tentativas | Rate limit mitiga, mas não bloqueia usuário específico | Lockout progressivo ou CAPTCHA após N falhas |
+| Seed com credenciais de demonstração | Habilitado no compose local | Já desabilitado por padrão em `prod`; remover em deploy real |
+| CSP usa `'unsafe-inline'` para estilos | Necessário para Angular Material/Tailwind em runtime | Migrar para nonces/hashes se viável |
+| Sem TLS no compose | Esperado em ambiente local | Terminar TLS em proxy/load balancer e manter `COOKIE_SECURE=true` + HSTS |
+| Testes E2E/DAST ausentes | Cobertura de segurança concentrada em integração e análise estática | Adicionar Playwright E2E e OWASP ZAP baseline no CI |
+
+---
+
+## 5. Como reportar uma vulnerabilidade
+
+Este é um projeto de portfólio/estudo. Caso identifique uma falha, abra uma issue privada ou entre em contato diretamente com o mantenedor antes de qualquer divulgação pública.

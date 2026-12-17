@@ -1,0 +1,193 @@
+<div class="flex items-center justify-between gap-4 border-b border-slate-100 bg-slate-50/70 px-6 py-5">
+  <div class="flex min-w-0 items-center gap-3">
+    <span
+      class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-indigo-600 via-violet-600 to-fuchsia-600 text-white shadow-lg shadow-indigo-600/25"
+    >
+      <ng-icon [name]="isEdit ? 'lucidePencil' : 'lucidePackagePlus'" size="20" />
+    </span>
+    <div class="min-w-0">
+      <p class="eyebrow">{{ isEdit ? 'Editar produto' : 'Catálogo' }}</p>
+      <h2 class="mt-0.5 truncate text-xl font-extrabold tracking-tight text-slate-900">
+        {{ isEdit ? 'Atualizar produto' : 'Novo produto' }}
+      </h2>
+    </div>
+  </div>
+  <button
+    type="button"
+    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+    (click)="dialogRef.close()"
+    aria-label="Fechar"
+  >
+    <ng-icon name="lucideX" size="20" />
+  </button>
+</div>
+
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <div class="max-h-[65vh] space-y-5 overflow-y-auto px-6 py-6">
+    @if (serverError()) {
+      <div
+        class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
+      >
+        {{ serverError() }}
+      </div>
+    }
+
+    <div>
+      <label for="product-name" class="label">Nome do produto</label>
+      <input
+        id="product-name"
+        type="text"
+        autocomplete="off"
+        maxlength="200"
+        placeholder="Ex.: Fone de ouvido Bluetooth"
+        class="input"
+        [class.border-rose-300]="showError('name')"
+        formControlName="name"
+      />
+      @if (showError('name')) {
+        <p class="field-error">
+          @if (form.controls.name.hasError('required') || form.controls.name.hasError('pattern')) {
+            Informe o nome do produto.
+          } @else if (form.controls.name.hasError('minlength')) {
+            O nome deve ter pelo menos 2 caracteres.
+          } @else {
+            O nome deve ter no máximo 200 caracteres.
+          }
+        </p>
+      }
+    </div>
+
+    <div class="grid gap-5 sm:grid-cols-2">
+      <div>
+        <label for="product-sku" class="label">SKU</label>
+        <input
+          id="product-sku"
+          type="text"
+          autocomplete="off"
+          maxlength="60"
+          placeholder="Ex.: AUR-EL-001"
+          class="input uppercase placeholder:normal-case"
+          [class.border-rose-300]="showError('sku')"
+          formControlName="sku"
+        />
+        @if (showError('sku')) {
+          <p class="field-error">
+            @if (form.controls.sku.hasError('required') || form.controls.sku.hasError('pattern')) {
+              Informe o SKU do produto.
+            } @else {
+              O SKU deve ter no máximo 60 caracteres.
+            }
+          </p>
+        } @else {
+          <p class="mt-1.5 text-xs text-slate-400">Identificador único, salvo em maiúsculas.</p>
+        }
+      </div>
+
+      <div>
+        <label for="product-category" class="label">Categoria</label>
+        <select
+          id="product-category"
+          class="input"
+          [class.border-rose-300]="showError('categoryId')"
+          formControlName="categoryId"
+        >
+          @for (category of data.categories; track category.id) {
+            <option [ngValue]="category.id">{{ category.name }}</option>
+          }
+        </select>
+        @if (showError('categoryId')) {
+          <p class="field-error">Selecione uma categoria.</p>
+        }
+      </div>
+    </div>
+
+    <div class="grid gap-5 sm:grid-cols-2">
+      <div>
+        <label for="product-price" class="label">Preço (R$)</label>
+        <input
+          id="product-price"
+          type="number"
+          min="0.01"
+          step="0.01"
+          inputmode="decimal"
+          placeholder="0,00"
+          class="input"
+          [class.border-rose-300]="showError('price')"
+          formControlName="price"
+        />
+        @if (showError('price')) {
+          <p class="field-error">
+            @if (form.controls.price.hasError('required')) {
+              Informe o preço.
+            } @else if (form.controls.price.hasError('min')) {
+              O preço deve ser maior que zero.
+            } @else {
+              Informe um preço válido, com até 2 casas decimais.
+            }
+          </p>
+        }
+      </div>
+
+      <div>
+        <label for="product-stock" class="label">Estoque</label>
+        <input
+          id="product-stock"
+          type="number"
+          min="0"
+          step="1"
+          inputmode="numeric"
+          placeholder="0"
+          class="input"
+          [class.border-rose-300]="showError('stockQuantity')"
+          formControlName="stockQuantity"
+        />
+        @if (showError('stockQuantity')) {
+          <p class="field-error">
+            @if (form.controls.stockQuantity.hasError('required')) {
+              Informe a quantidade em estoque.
+            } @else if (form.controls.stockQuantity.hasError('min')) {
+              O estoque não pode ser negativo.
+            } @else if (form.controls.stockQuantity.hasError('max')) {
+              O estoque máximo é 999.999 unidades.
+            } @else {
+              Use um número inteiro de unidades.
+            }
+          </p>
+        }
+      </div>
+    </div>
+
+    <div>
+      <label for="product-description" class="label">Descrição</label>
+      <textarea
+        id="product-description"
+        rows="3"
+        maxlength="2000"
+        placeholder="Conte os principais detalhes e diferenciais do produto..."
+        class="input resize-y"
+        [class.border-rose-300]="showError('description')"
+        formControlName="description"
+      ></textarea>
+      @if (showError('description')) {
+        <p class="field-error">A descrição deve ter no máximo 2000 caracteres.</p>
+      } @else {
+        <p class="mt-1.5 text-xs text-slate-400">Opcional. Máximo de 2000 caracteres.</p>
+      }
+    </div>
+  </div>
+
+  <div class="flex justify-end gap-3 border-t border-slate-100 bg-slate-50/70 px-6 py-4">
+    <button type="button" class="btn btn-ghost" (click)="dialogRef.close()" [disabled]="saving()">
+      Cancelar
+    </button>
+    <button type="submit" class="btn btn-primary" [disabled]="saving()">
+      @if (saving()) {
+        <ng-icon name="lucideLoaderCircle" size="18" class="animate-spin" />
+        Salvando...
+      } @else {
+        <ng-icon [name]="isEdit ? 'lucideCheck' : 'lucidePackagePlus'" size="17" />
+        {{ isEdit ? 'Salvar alterações' : 'Cadastrar produto' }}
+      }
+    </button>
+  </div>
+</form>

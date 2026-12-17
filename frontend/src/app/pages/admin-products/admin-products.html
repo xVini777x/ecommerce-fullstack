@@ -1,0 +1,321 @@
+<section class="relative overflow-hidden bg-slate-950 text-white">
+  <div class="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-indigo-600/40 blur-3xl"></div>
+  <div class="pointer-events-none absolute -bottom-32 left-1/3 h-72 w-72 rounded-full bg-fuchsia-600/25 blur-3xl"></div>
+  <div
+    class="pointer-events-none absolute inset-0 bg-grid-light [mask-image:linear-gradient(to_bottom,black,transparent)]"
+  ></div>
+
+  <div class="container-page relative py-10 lg:py-12">
+    <nav class="flex items-center gap-2 text-xs font-semibold text-slate-400" aria-label="Breadcrumb">
+      <a routerLink="/" class="transition hover:text-white">Início</a>
+      <span>/</span>
+      <span class="text-slate-500">Admin</span>
+      <span>/</span>
+      <span class="text-slate-200">Produtos</span>
+    </nav>
+
+    <div class="mt-4 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+      <div>
+        <span class="chip border border-white/10 bg-white/10 text-indigo-200">
+          <ng-icon name="lucideSparkles" size="13" />
+          Painel administrativo
+        </span>
+        <h1 class="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
+          Gerenciar <span class="text-gradient">produtos</span>
+        </h1>
+        <p class="mt-3 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base">
+          Cadastre novos itens, atualize preços e estoque ou remova produtos do catálogo da VNM
+          Store.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <a
+          routerLink="/produtos"
+          class="btn border border-white/15 bg-white/10 text-white backdrop-blur hover:bg-white/20"
+        >
+          <ng-icon name="lucideArrowLeft" size="16" />
+          Ver loja
+        </a>
+        <button
+          type="button"
+          class="btn btn-primary"
+          (click)="openCreate()"
+          [disabled]="deletingId() !== null"
+        >
+          <ng-icon name="lucidePlus" size="17" />
+          Novo produto
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="container-page py-8 lg:py-10">
+  <!-- Stats -->
+  <div class="grid grid-cols-2 gap-4 xl:grid-cols-4">
+    @for (card of statCards(); track card.label) {
+      <div class="card flex items-center gap-4 p-5">
+        <span
+          class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ring-1"
+          [class]="card.iconClass"
+        >
+          <ng-icon [name]="card.icon" size="21" />
+        </span>
+        <div class="min-w-0">
+          <p class="truncate text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            {{ card.label }}
+          </p>
+          @if (statsLoading()) {
+            <div class="skeleton mt-1.5 h-7 w-12"></div>
+          } @else {
+            <p class="mt-1 text-2xl font-extrabold leading-none tracking-tight text-slate-900">
+              {{ card.value }}
+            </p>
+          }
+          <p class="mt-1 truncate text-[11px] text-slate-400">{{ card.hint }}</p>
+        </div>
+      </div>
+    }
+  </div>
+
+  <!-- Toolbar -->
+  <div class="card mt-6 p-5">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div class="flex flex-1 flex-col gap-4 sm:flex-row sm:items-end">
+        <div class="flex-1">
+          <label for="admin-search" class="label">Buscar por nome</label>
+          <div class="relative">
+            <span
+              class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400"
+            >
+              <ng-icon name="lucideSearch" size="16" />
+            </span>
+            <input
+              id="admin-search"
+              type="search"
+              placeholder="Nome do produto..."
+              class="input pl-10 pr-10"
+              [value]="searchInput()"
+              (input)="onSearchInput($event)"
+            />
+            @if (searchInput()) {
+              <button
+                type="button"
+                class="absolute inset-y-0 right-3 flex items-center text-slate-400 transition hover:text-slate-700"
+                (click)="clearSearch()"
+                aria-label="Limpar busca"
+              >
+                <ng-icon name="lucideX" size="16" />
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="sm:w-52">
+          <label for="admin-category" class="label">Categoria</label>
+          <select
+            id="admin-category"
+            class="input"
+            [value]="filters().categoryId ?? ''"
+            (change)="onCategoryChange($event)"
+          >
+            <option value="">Todas as categorias</option>
+            @for (category of categories(); track category.id) {
+              <option [value]="category.id">{{ category.name }}</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        @if (hasFilters()) {
+          <button type="button" class="btn btn-ghost" (click)="clearFilters()">
+            <ng-icon name="lucideX" size="16" />
+            Limpar filtros
+          </button>
+        }
+        <button type="button" class="btn btn-outline" (click)="refresh()" [disabled]="loading()">
+          <ng-icon name="lucideRefreshCw" size="16" [class.animate-spin]="loading()" />
+          Atualizar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Results summary -->
+  <div class="mt-6 flex flex-wrap items-center justify-between gap-2">
+    <p class="text-sm text-slate-500">
+      @if (loading()) {
+        Atualizando produtos...
+      } @else if (!error()) {
+        <span class="font-bold text-slate-900">{{ totalElements() }}</span>
+        {{ totalElements() === 1 ? 'produto encontrado' : 'produtos encontrados' }}
+        @if (hasFilters()) {
+          <span class="text-slate-400">· filtros aplicados</span>
+        }
+      }
+    </p>
+  </div>
+
+  @if (loading()) {
+    <div class="card mt-4 overflow-hidden">
+      @for (item of [1, 2, 3, 4, 5]; track item) {
+        <div class="flex items-center gap-4 border-b border-slate-100 px-5 py-4 last:border-0">
+          <div class="skeleton h-14 w-14 shrink-0 rounded-2xl"></div>
+          <div class="flex-1 space-y-2">
+            <div class="skeleton h-4 w-1/3"></div>
+            <div class="skeleton h-3 w-1/4"></div>
+          </div>
+          <div class="skeleton h-6 w-24 rounded-full"></div>
+          <div class="skeleton hidden h-9 w-20 rounded-xl sm:block"></div>
+        </div>
+      }
+    </div>
+  } @else if (error()) {
+    <div
+      class="mt-4 rounded-3xl border border-dashed border-rose-200 bg-rose-50/50 px-6 py-14 text-center"
+    >
+      <div
+        class="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-rose-100 text-3xl"
+      >
+        😕
+      </div>
+      <h3 class="mt-4 text-lg font-extrabold text-slate-900">
+        Não foi possível carregar os produtos
+      </h3>
+      <p class="mx-auto mt-2 max-w-md text-sm text-rose-700">{{ error() }}</p>
+      <button type="button" class="btn btn-primary mt-5" (click)="refresh()">
+        Tentar novamente
+      </button>
+    </div>
+  } @else if (rows().length > 0) {
+    <div class="card mt-4 overflow-hidden">
+      <!-- Table header (desktop) -->
+      <div
+        class="hidden gap-4 border-b border-slate-100 bg-slate-50/70 px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-400 md:grid md:grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_auto]"
+      >
+        <span>Produto</span>
+        <span>Categoria</span>
+        <span>Preço</span>
+        <span>Estoque</span>
+        <span class="text-right">Ações</span>
+      </div>
+
+      <div class="divide-y divide-slate-100">
+        @for (row of rows(); track row.product.id) {
+          <article
+            class="grid grid-cols-1 gap-4 px-5 py-4 transition hover:bg-slate-50/60 md:grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_auto] md:items-center"
+          >
+            <!-- Product -->
+            <div class="flex min-w-0 items-center gap-3.5">
+              <a
+                [routerLink]="['/produtos', row.product.id]"
+                class="relative block h-14 w-14 shrink-0 overflow-hidden rounded-2xl"
+                [attr.aria-label]="'Ver ' + row.product.name + ' na loja'"
+              >
+                <app-product-art
+                  [name]="row.product.name"
+                  [categoryName]="row.product.categoryName"
+                  size="sm"
+                />
+              </a>
+              <div class="min-w-0">
+                <a
+                  [routerLink]="['/produtos', row.product.id]"
+                  class="block truncate text-sm font-bold text-slate-900 transition hover:text-indigo-600"
+                >
+                  {{ row.product.name }}
+                </a>
+                <p class="mt-0.5 truncate text-xs text-slate-400">SKU {{ row.product.sku }}</p>
+              </div>
+            </div>
+
+            <!-- Category -->
+            <div>
+              <span class="chip bg-slate-100 text-slate-600">
+                <ng-icon name="lucideTag" size="12" class="text-slate-400" />
+                {{ row.product.categoryName }}
+              </span>
+            </div>
+
+            <!-- Price -->
+            <div>
+              <p class="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 md:hidden">
+                Preço
+              </p>
+              <p class="text-sm font-extrabold text-slate-900">{{ row.priceLabel }}</p>
+            </div>
+
+            <!-- Stock -->
+            <div>
+              <p class="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 md:hidden">
+                Estoque
+              </p>
+              <span [class]="row.stockClass">{{ row.stockLabel }}</span>
+            </div>
+
+            <!-- Actions -->
+            <div class="flex items-center gap-1.5 md:justify-end">
+              <button
+                type="button"
+                class="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-600 disabled:cursor-not-allowed disabled:opacity-40"
+                (click)="openEdit(row.product)"
+                [disabled]="row.busy"
+                [attr.aria-label]="'Editar ' + row.product.name"
+                title="Editar produto"
+              >
+                <ng-icon name="lucidePencil" size="16" />
+              </button>
+              <button
+                type="button"
+                class="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
+                (click)="deleteProduct(row.product)"
+                [disabled]="row.busy"
+                [attr.aria-label]="'Excluir ' + row.product.name"
+                title="Excluir produto"
+              >
+                @if (row.deleting) {
+                  <ng-icon name="lucideLoaderCircle" size="16" class="animate-spin" />
+                } @else {
+                  <ng-icon name="lucideTrash2" size="16" />
+                }
+              </button>
+            </div>
+          </article>
+        }
+      </div>
+    </div>
+
+    <app-pagination
+      [page]="pageData()?.page ?? 0"
+      [totalPages]="pageData()?.totalPages ?? 0"
+      [last]="pageData()?.last ?? true"
+      (pageChange)="goToPage($event)"
+    />
+  } @else {
+    <div class="mt-4">
+      <app-empty-state
+        emoji="📦"
+        [title]="hasFilters() ? 'Nenhum produto encontrado' : 'Seu catálogo está vazio'"
+        [description]="
+          hasFilters()
+            ? 'Nenhum produto corresponde à busca ou à categoria selecionada. Ajuste os filtros para continuar.'
+            : 'Cadastre o primeiro produto para começar a vender na VNM Store.'
+        "
+      >
+        @if (hasFilters()) {
+          <button type="button" class="btn btn-primary" (click)="clearFilters()">
+            <ng-icon name="lucideX" size="16" />
+            Limpar filtros
+          </button>
+        } @else {
+          <button type="button" class="btn btn-primary" (click)="openCreate()">
+            <ng-icon name="lucidePlus" size="16" />
+            Cadastrar produto
+          </button>
+        }
+      </app-empty-state>
+    </div>
+  }
+</div>

@@ -1,0 +1,200 @@
+<div class="container-page py-10 lg:py-16">
+  <div class="mx-auto grid max-w-6xl items-stretch gap-8 lg:grid-cols-2">
+    <!-- Form -->
+    <div class="flex flex-col justify-center px-1 sm:px-4 lg:px-6">
+      <a
+        routerLink="/"
+        class="mb-8 inline-flex items-center gap-2.5 self-start lg:hidden"
+        aria-label="VNM Store — página inicial"
+      >
+        <span
+          class="flex h-10 w-10 items-center justify-center rounded-2xl bg-linear-to-br from-indigo-600 via-violet-600 to-fuchsia-600 text-white shadow-lg shadow-indigo-600/30"
+        >
+          <ng-icon name="lucideSparkles" size="20" />
+        </span>
+        <span class="flex flex-col leading-none">
+          <span class="text-xl font-extrabold tracking-tight text-slate-900">VNM</span>
+          <span class="mt-0.5 text-[9px] font-bold uppercase tracking-[0.32em] text-indigo-600">
+            store
+          </span>
+        </span>
+      </a>
+
+      <p class="eyebrow">Nova conta</p>
+      <h1 class="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+        Crie sua conta
+      </h1>
+      <p class="mt-3 text-sm leading-relaxed text-slate-500 sm:text-base">
+        Leva menos de um minuto. Depois é só montar seu carrinho e aproveitar.
+      </p>
+
+      @if (auth.error()) {
+        <div
+          class="mt-5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
+        >
+          {{ auth.error() }}
+        </div>
+      }
+
+      <form class="mt-7 space-y-5" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <div>
+          <label for="register-name" class="label">Nome completo</label>
+          <div class="relative">
+            <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400">
+              <ng-icon name="lucideUser" size="17" />
+            </span>
+            <input
+              id="register-name"
+              type="text"
+              autocomplete="name"
+              placeholder="Como podemos te chamar?"
+              class="input pl-11"
+              [class.border-rose-300]="form.controls.name.touched && form.controls.name.invalid"
+              formControlName="name"
+            />
+          </div>
+          @if (form.controls.name.touched && form.controls.name.invalid) {
+            <p class="field-error">
+              @if (form.controls.name.hasError('required')) {
+                Informe seu nome.
+              } @else if (form.controls.name.hasError('minlength')) {
+                O nome deve ter pelo menos 3 caracteres.
+              } @else {
+                O nome deve ter no máximo 150 caracteres.
+              }
+            </p>
+          }
+        </div>
+
+        <div>
+          <label for="register-email" class="label">E-mail</label>
+          <div class="relative">
+            <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400">
+              <ng-icon name="lucideMail" size="17" />
+            </span>
+            <input
+              id="register-email"
+              type="email"
+              autocomplete="email"
+              placeholder="voce@email.com"
+              class="input pl-11"
+              [class.border-rose-300]="form.controls.email.touched && form.controls.email.invalid"
+              formControlName="email"
+            />
+          </div>
+          @if (form.controls.email.touched && form.controls.email.invalid) {
+            <p class="field-error">
+              @if (form.controls.email.hasError('required')) {
+                Informe seu e-mail.
+              } @else {
+                Informe um e-mail válido.
+              }
+            </p>
+          }
+        </div>
+
+        <div class="grid gap-5 sm:grid-cols-2">
+          <div>
+            <label for="register-password" class="label">Senha</label>
+            <div class="relative">
+              <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400">
+                <ng-icon name="lucideLock" size="17" />
+              </span>
+              <input
+                id="register-password"
+                [type]="showPassword() ? 'text' : 'password'"
+                autocomplete="new-password"
+                placeholder="Mínimo 8 caracteres, com letras e números"
+                class="input pl-11 pr-11"
+                [class.border-rose-300]="
+                  form.controls.password.touched && form.controls.password.invalid
+                "
+                formControlName="password"
+              />
+              <button
+                type="button"
+                class="absolute inset-y-0 right-3 flex items-center text-slate-400 transition hover:text-slate-700"
+                (click)="showPassword.set(!showPassword())"
+                [attr.aria-label]="showPassword() ? 'Ocultar senha' : 'Mostrar senha'"
+              >
+                <ng-icon [name]="showPassword() ? 'lucideEyeOff' : 'lucideEye'" size="17" />
+              </button>
+            </div>
+            @if (form.controls.password.touched && form.controls.password.invalid) {
+              <p class="field-error">
+                @if (form.controls.password.hasError('required')) {
+                  Informe uma senha.
+                } @else if (form.controls.password.hasError('minlength')) {
+                  A senha deve ter pelo menos 8 caracteres.
+                } @else if (form.controls.password.hasError('maxlength')) {
+                  A senha deve ter no máximo 100 caracteres.
+                } @else {
+                  A senha deve conter pelo menos uma letra e um número.
+                }
+              </p>
+            }
+          </div>
+
+          <div>
+            <label for="register-confirm" class="label">Confirmar senha</label>
+            <div class="relative">
+              <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-400">
+                <ng-icon name="lucideLock" size="17" />
+              </span>
+              <input
+                id="register-confirm"
+                type="password"
+                autocomplete="new-password"
+                placeholder="Repita a senha"
+                class="input pl-11"
+                [class.border-rose-300]="
+                  (form.controls.confirmPassword.touched &&
+                    form.controls.confirmPassword.invalid) ||
+                  (form.controls.confirmPassword.touched && form.hasError('passwordsMismatch'))
+                "
+                formControlName="confirmPassword"
+              />
+            </div>
+            @if (form.controls.confirmPassword.touched) {
+              @if (form.controls.confirmPassword.hasError('required')) {
+                <p class="field-error">Confirme sua senha.</p>
+              } @else if (form.hasError('passwordsMismatch')) {
+                <p class="field-error">As senhas não coincidem.</p>
+              }
+            }
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-lg w-full" [disabled]="auth.loading()">
+          @if (auth.loading()) {
+            <ng-icon name="lucideLoaderCircle" size="18" class="animate-spin" />
+            Criando sua conta...
+          } @else {
+            <ng-icon name="lucideUserPlus" size="18" />
+            Criar minha conta
+            <ng-icon name="lucideArrowRight" size="18" />
+          }
+        </button>
+      </form>
+
+      <p class="mt-5 text-center text-sm text-slate-500">
+        Já tem uma conta?
+        <a
+          routerLink="/entrar"
+          [queryParams]="redirect() ? { redirect: redirect() } : {}"
+          class="font-bold text-indigo-600 transition hover:text-indigo-800"
+        >
+          Entrar
+        </a>
+      </p>
+
+      <p class="mt-6 flex items-center justify-center gap-2 text-xs text-slate-400">
+        <ng-icon name="lucideShieldCheck" size="14" class="text-emerald-500" />
+        Ao criar sua conta você concorda com nossos termos de uso.
+      </p>
+    </div>
+
+    <!-- Decorative panel -->
+    <app-auth-aside variant="register" />
+  </div>
+</div>

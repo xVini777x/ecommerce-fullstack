@@ -1,0 +1,15 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known non-secret development/test placeholders and example env values"
+regexes = [
+  '''change-me-in-production-this-is-a-very-long-secret-key-1234567890''',
+  '''test-secret-key-that-is-long-enough-for-hs256-signing-1234567890''',
+  '''troque-esta-senha-forte''',
+  '''troque-esta-senha-redis-forte''',
+  '''troque-por-um-segredo-aleatorio-com-pelo-menos-48-bytes-gerado-com-openssl''',
+]
+paths = [
+  '''\.env\.example$''',
+]

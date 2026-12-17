@@ -1,0 +1,138 @@
+<footer class="relative mt-24 overflow-hidden bg-slate-950 text-slate-300">
+  <div class="pointer-events-none absolute -left-24 top-0 h-80 w-80 rounded-full bg-indigo-600/25 blur-3xl"></div>
+  <div class="pointer-events-none absolute -right-20 bottom-0 h-80 w-80 rounded-full bg-fuchsia-600/20 blur-3xl"></div>
+  <div class="pointer-events-none absolute inset-0 bg-grid-light [mask-image:linear-gradient(to_bottom,black,transparent_80%)]"></div>
+
+  <div class="container-page relative py-16 lg:py-20">
+    <div class="grid gap-12 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.25fr)]">
+      <!-- Brand -->
+      <div>
+        <a routerLink="/" class="inline-flex items-center gap-2.5" aria-label="VNM Store">
+          <span
+            class="flex h-11 w-11 items-center justify-center rounded-2xl bg-linear-to-br from-indigo-500 via-violet-600 to-fuchsia-600 text-white shadow-lg shadow-indigo-950/50"
+          >
+            <ng-icon name="lucideSparkles" size="22" />
+          </span>
+          <span class="flex flex-col leading-none">
+            <span class="text-xl font-extrabold tracking-tight text-white">VNM</span>
+            <span class="mt-0.5 text-[9px] font-bold uppercase tracking-[0.32em] text-indigo-300">
+              store
+            </span>
+          </span>
+        </a>
+        <p class="mt-5 max-w-sm text-sm leading-relaxed text-slate-400">
+          Uma vitrine moderna de eletrônicos, livros, roupas e decoração. Curadoria caprichada,
+          compra segura e uma experiência feita para você.
+        </p>
+        <div class="mt-6 flex items-center gap-2.5">
+          <span
+            class="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-indigo-300"
+            title="Frete rápido"
+          >
+            <ng-icon name="lucideTruck" size="16" />
+          </span>
+          <span
+            class="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-emerald-300"
+            title="Compra segura"
+          >
+            <ng-icon name="lucideShieldCheck" size="16" />
+          </span>
+          <span
+            class="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-amber-300"
+            title="Parcele em até 12x"
+          >
+            <ng-icon name="lucideCreditCard" size="16" />
+          </span>
+          <span
+            class="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-fuchsia-300"
+            title="Troca facilitada"
+          >
+            <ng-icon name="lucideRefreshCw" size="16" />
+          </span>
+        </div>
+      </div>
+
+      <!-- Navigation -->
+      <div>
+        <h3 class="text-xs font-bold uppercase tracking-[0.2em] text-white">Navegação</h3>
+        <ul class="mt-5 space-y-3 text-sm">
+          <li>
+            <a routerLink="/" class="transition hover:text-white">Início</a>
+          </li>
+          <li>
+            <a routerLink="/produtos" class="transition hover:text-white">Todos os produtos</a>
+          </li>
+          <li>
+            <a routerLink="/carrinho" class="transition hover:text-white">Carrinho</a>
+          </li>
+          <li>
+            <a routerLink="/pedidos" class="transition hover:text-white">Meus pedidos</a>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Categories -->
+      <div>
+        <h3 class="text-xs font-bold uppercase tracking-[0.2em] text-white">Categorias</h3>
+        <ul class="mt-5 space-y-3 text-sm">
+          @for (category of categories(); track category.id) {
+            <li>
+              <a
+                [routerLink]="['/produtos']"
+                [queryParams]="{ categoryId: category.id }"
+                class="transition hover:text-white"
+              >
+                {{ category.name }}
+              </a>
+            </li>
+          } @empty {
+            <li class="text-slate-500">Carregando categorias...</li>
+          }
+        </ul>
+      </div>
+
+      <!-- Newsletter -->
+      <div>
+        <h3 class="text-xs font-bold uppercase tracking-[0.2em] text-white">Fique por dentro</h3>
+        <p class="mt-5 text-sm leading-relaxed text-slate-400">
+          Novidades, ofertas e lançamentos direto no seu e-mail.
+        </p>
+        <form class="mt-4" (submit)="subscribe($event, emailInput)">
+          <div
+            class="flex items-center gap-1.5 rounded-2xl border border-white/10 bg-white/5 p-1.5 transition focus-within:border-indigo-400/50 focus-within:bg-white/[0.07]"
+          >
+            <span class="pl-2.5 text-slate-400">
+              <ng-icon name="lucideMail" size="16" />
+            </span>
+            <input
+              #emailInput
+              type="email"
+              required
+              placeholder="seu@email.com"
+              aria-label="Seu e-mail"
+              class="min-w-0 flex-1 bg-transparent px-1 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-hidden"
+            />
+            <button
+              type="submit"
+              class="btn btn-primary shrink-0 px-3.5 py-2"
+              aria-label="Inscrever-se"
+            >
+              <ng-icon name="lucideArrowRight" size="16" />
+            </button>
+          </div>
+        </form>
+        <div class="mt-5 flex items-start gap-2 text-xs leading-relaxed text-slate-500">
+          <ng-icon name="lucideMapPin" size="14" class="mt-0.5 shrink-0" />
+          Brasil · Atendimento de seg. a sex., das 9h às 18h
+        </div>
+      </div>
+    </div>
+
+    <div
+      class="mt-14 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-6 text-xs text-slate-500 sm:flex-row"
+    >
+      <p>© {{ year }} VNM Store. Todos os direitos reservados.</p>
+      <p>Demo full-stack com Angular 22 · Spring Boot · PostgreSQL</p>
+    </div>
+  </div>
+</footer>

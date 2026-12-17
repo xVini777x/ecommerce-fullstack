@@ -1,0 +1,363 @@
+# 🛒 E-commerce API
+
+API REST de e-commerce desenvolvida com **Java 21** e **Spring Boot 4**, pensada como projeto de portfólio para demonstrar as práticas e tecnologias mais exigidas no mercado backend Java atual.
+
+O projeto é um **monólito modular** com arquitetura em camadas, segurança com access token JWT de curta duração + refresh token rotativo em cookie `HttpOnly`, rate limiting no login, persistência com PostgreSQL + Flyway, cache com Redis, documentação interativa com Swagger/OpenAPI, métricas no Prometheus, testes unitários e de integração (H2 e Testcontainers), Docker multi-stage e pipelines de CI e segurança no GitHub Actions.
+
+> 🔐 Modelo de ameaças, controles detalhados e mapeamento OWASP: [`../docs/SECURITY.md`](../docs/SECURITY.md)
+
+---
+
+## 🧱 Tecnologias
+
+| Categoria | Tecnologia |
+|-----------|------------|
+| Linguagem | Java 21 (Records, Switch Expressions, Text Blocks) |
+| Framework | Spring Boot 4.2 / Spring Framework 7 |
+| Segurança | Spring Security 7 + JWT de acesso (jjwt 0.13) + refresh tokens opacos com rotação + BCrypt (custo 12) + rate limiting |
+| Persistência | Spring Data JPA / Hibernate 7 |
+| Banco de dados | PostgreSQL 17 |
+| Migrations | Flyway |
+| Cache | Spring Cache + Redis (Lettuce) |
+| Documentação | SpringDoc OpenAPI 3 (Swagger UI) |
+| Mapeamento | MapStruct 1.6 |
+| Boilerplate | Lombok |
+| Validação | Jakarta Bean Validation |
+| Testes | JUnit 5, Mockito, H2, Testcontainers 2, JaCoCo |
+| Observabilidade | Spring Boot Actuator + Micrometer Prometheus |
+| Infra | Docker, Docker Compose, GitHub Actions |
+| Build | Maven (via Maven Wrapper) |
+
+---
+
+## 🏗️ Arquitetura
+
+Monólito modular organizado por **domínio (feature-based)**, com baixo acoplamento e responsabilidades bem separadas:
+
+```
+com.portfolio.ecommerce
+├── EcommerceApiApplication
+├── config/                 # Segurança, propriedades (JWT/security), OpenAPI, seed de dados
+├── common/                 # BaseEntity, exceções, handler global, DTOs de resposta (ApiError + requestId)
+├── security/               # Usuários, roles, JWT, autenticação, refresh tokens e filtros
+│   ├── auth/               # AuthController, AuthService, cookie de refresh
+│   ├── filter/             # RequestIdFilter, SecurityHeadersFilter, AuthRateLimitFilter
+│   ├── jwt/
+│   ├── token/              # RefreshToken, repository, service (rotação + detecção de reuso)
+│   └── user/
+├── observability/          # Métricas de negócio (Micrometer)
+├── catalog/                # Catálogo de produtos
+│   ├── category/
+│   └── product/
+├── cart/                   # Carrinho de compras
+├── order/                  # Pedidos, itens, status, eventos de domínio
+│   └── event/
+└── payment/                # Gateway de pagamento simulado
+```
+
+Boas práticas aplicadas:
+
+- **Camadas bem definidas**: Controller → Service → Repository, com DTOs separados das entidades JPA.
+- **Tratamento global de exceções** com payload de erro consistente (`ApiError`) incluindo `requestId`, validação de campos e sem vazamento de stacktrace.
+- **RBAC** (`ADMIN` / `CUSTOMER`) com `@PreAuthorize` e regras no `SecurityFilterChain`.
+- **Access token JWT de curta duração** (15 min, com `iss` e `jti`) validado por filtro customizado (`OncePerRequestFilter`).
+- **Refresh tokens opacos** (256 bits, hash SHA-256 no banco) em cookie `HttpOnly`/`SameSite=Strict`/`Path=/api/v1/auth`/`Secure` em produção, com **rotação** e **detecção de reuso** (revoga todas as sessões do usuário).
+- **Rate limiting** por IP em `/api/v1/auth/**` (HTTP 429 + `Retry-After`) e **CORS com allowlist** explícita (wildcard rejeitado no startup).
+- **Headers de segurança** (CSP, HSTS, X-Frame-Options, Referrer-Policy, Permissions-Policy, nosniff) e erros 401/403 em JSON.
+- **Senhas com BCrypt (custo 12)** e nunca retornadas nas respostas; política de senha no cadastro (8–100 caracteres, letra + número).
+- **Concorrência** no estoque via `@Version` (optimistic locking).
+- **Transações** explícitas com `@Transactional`.
+- **Cache** de leituras de catálogo com Spring Cache + Redis.
+- **Paginação e filtros** com JPA Specifications e `Pageable`.
+- **Migrations** versionadas com Flyway (`ddl-auto=validate`).
+- **Eventos de domínio** em processo (preparados para evoluir para RabbitMQ/Kafka).
+- **Documentação** via anotações OpenAPI + Swagger UI.
+- **Testes** em múltiplas camadas, sem depender de Docker local para os testes unitários/integração H2.
+
+---
+
+## ✨ Funcionalidades
+
+- Cadastro e login de usuários com emissão de access token JWT + refresh token em cookie `HttpOnly`
+- Renovação de sessão (`POST /api/v1/auth/refresh`) com rotação de refresh token e detecção de reuso
+- Logout com revogação do refresh token no servidor
+- Perfis `ADMIN` e `CUSTOMER`
+- CRUD de categorias (admin) e listagem pública
+- CRUD de produtos (admin), busca paginada com filtro por categoria e nome
+- Carrinho de compras por usuário (adicionar, atualizar quantidade, remover, limpar)
+- Checkout: cria pedido, baixa estoque e limpa o carrinho
+- Histórico e detalhe de pedidos do usuário
+- Pagamento simulado de pedidos pendentes
+- Transição de status de pedido com validação de fluxo (admin)
+- Reposição de estoque ao cancelar pedido
+- Cache de catálogo no Redis
+- Seed automático de usuários e dados de catálogo
+- Health check via Actuator e métricas Prometheus (HTTP + negócio) protegidas para `ADMIN`
+- Estatísticas de inventário para administradores (`GET /api/v1/products/stats`)
+- Profile `prod` fail-fast (sem segredos default), Swagger/seed desligados por padrão e cookies `Secure`
+
+---
+
+## 🚀 Como executar
+
+### Pré-requisitos
+
+- **Java 21** (obrigatório)
+- **Docker** e **Docker Compose** (recomendado)
+- Não é necessário ter Maven instalado — use o Maven Wrapper (`mvnw`)
+
+### Opção 1 — Tudo com Docker Compose (recomendado)
+
+Sobe PostgreSQL, Redis e a aplicação:
+
+```bash
+docker compose up --build
+```
+
+A API estará disponível em `http://localhost:8080`.
+
+### Opção 2 — Rodando localmente
+
+Suba apenas a infraestrutura:
+
+```bash
+docker compose up -d postgres redis
+```
+
+Depois rode a aplicação:
+
+```bash
+# Linux / macOS
+./mvnw spring-boot:run
+
+# Windows (PowerShell)
+.\mvnw.cmd spring-boot:run
+```
+
+> **Sem Redis?** A aplicação usa cache Redis por padrão. Para rodar localmente sem Redis, defina `CACHE_TYPE=simple` (cache em memória):
+>
+> ```bash
+> # Linux / macOS
+> CACHE_TYPE=simple ./mvnw spring-boot:run
+>
+> # Windows (PowerShell)
+> $env:CACHE_TYPE="simple"; .\mvnw.cmd spring-boot:run
+> ```
+
+### Documentação interativa (Swagger)
+
+- Swagger UI: <http://localhost:8080/swagger-ui.html>
+- OpenAPI JSON: <http://localhost:8080/v3/api-docs>
+- Health check: <http://localhost:8080/actuator/health>
+
+---
+
+## 🔐 Credenciais de exemplo (seed)
+
+Criadas automaticamente no primeiro start (controlado por `SEED_ENABLED`):
+
+| Perfil | E-mail | Senha |
+|--------|--------|-------|
+| Admin | `admin@ecommerce.com` | `Admin@123` |
+| Cliente | `customer@ecommerce.com` | `Customer@123` |
+
+---
+
+## ⚙️ Variáveis de ambiente
+
+| Variável | Default | Descrição |
+|----------|---------|-----------|
+| `SERVER_PORT` | `8080` | Porta HTTP da aplicação |
+| `DB_URL` | `jdbc:postgresql://localhost:5432/ecommerce` | URL do PostgreSQL |
+| `DB_USERNAME` | `postgres` | Usuário do banco |
+| `DB_PASSWORD` | `postgres` | Senha do banco |
+| `REDIS_HOST` | `localhost` | Host do Redis |
+| `REDIS_PORT` | `6379` | Porta do Redis |
+| `CACHE_TYPE` | `redis` | Provedor de cache (`redis` ou `simple`) |
+| `REDIS_PASSWORD` | vazio | Senha do Redis (usada no profile `prod`) |
+| `JWT_SECRET` | valor de dev | Segredo HMAC (mínimo 32 bytes; **obrigatório** no profile `prod`) |
+| `JWT_EXPIRATION_MS` | `900000` | Validade do access token em ms (15 min) |
+| `JWT_REFRESH_EXPIRATION_MS` | `604800000` | Validade do refresh token em ms (7 dias) |
+| `JWT_ISSUER` | `ecommerce-api` | Issuer validado nos JWTs |
+| `COOKIE_SECURE` | `false` (dev) / `true` (prod) | Flag `Secure` do cookie de refresh |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` (dev) / **obrigatório** (prod) | Origens permitidas (lista separada por vírgula; `*` é rejeitado) |
+| `RATE_LIMIT_ENABLED` | `true` | Habilita o rate limiting em `/api/v1/auth/**` |
+| `AUTH_RATE_LIMIT` | `20` | Máximo de requisições de autenticação por minuto por IP |
+| `TRUST_FORWARDED_FOR` | `false` (dev) / `true` (prod) | Usa `X-Forwarded-For` para identificar o cliente (somente atrás de proxy confiável) |
+| `SEED_ENABLED` | `true` (dev) / `false` (prod) | Habilita o seed de usuários |
+| `SWAGGER_ENABLED` | `false` (prod) | Habilita Swagger UI / OpenAPI em produção |
+
+> O profile `prod` (`SPRING_PROFILES_ACTIVE=prod`) exige `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`, `JWT_SECRET` e `CORS_ALLOWED_ORIGINS`; sem eles a aplicação **não inicia**.
+
+---
+
+## 📡 Endpoints
+
+Legenda: 🔓 público · 🔒 autenticado · 👑 admin
+
+### Autenticação
+
+| Método | Rota | Acesso | Descrição |
+|--------|------|--------|-----------|
+| `POST` | `/api/v1/auth/register` | 🔓 | Registra um cliente, retorna access token e define o cookie de refresh |
+| `POST` | `/api/v1/auth/login` | 🔓 | Autentica, retorna access token e define o cookie de refresh |
+| `POST` | `/api/v1/auth/refresh` | 🍪 | Rotaciona o refresh token (cookie) e retorna novo access token |
+| `POST` | `/api/v1/auth/logout` | 🍪 | Revoga o refresh token e limpa o cookie |
+
+### Categorias
+
+| Método | Rota | Acesso | Descrição |
+|--------|------|--------|-----------|
+| `GET` | `/api/v1/categories` | 🔓 | Lista categorias |
+| `GET` | `/api/v1/categories/{id}` | 🔓 | Detalha categoria |
+| `POST` | `/api/v1/categories` | 👑 | Cria categoria |
+| `PUT` | `/api/v1/categories/{id}` | 👑 | Atualiza categoria |
+| `DELETE` | `/api/v1/categories/{id}` | 👑 | Remove categoria |
+
+### Produtos
+
+| Método | Rota | Acesso | Descrição |
+|--------|------|--------|-----------|
+| `GET` | `/api/v1/products` | 🔓 | Busca paginada (`categoryId`, `name`, `page`, `size`, `sort`) |
+| `GET` | `/api/v1/products/{id}` | 🔓 | Detalha produto |
+| `GET` | `/api/v1/products/stats` | 👑 | Estatísticas de inventário |
+| `POST` | `/api/v1/products` | 👑 | Cria produto |
+| `PUT` | `/api/v1/products/{id}` | 👑 | Atualiza produto |
+| `DELETE` | `/api/v1/products/{id}` | 👑 | Remove produto |
+
+### Carrinho
+
+| Método | Rota | Acesso | Descrição |
+|--------|------|--------|-----------|
+| `GET` | `/api/v1/cart` | 🔒 | Carrinho do usuário autenticado |
+| `POST` | `/api/v1/cart/items` | 🔒 | Adiciona item |
+| `PUT` | `/api/v1/cart/items/{itemId}` | 🔒 | Atualiza quantidade (0 remove) |
+| `DELETE` | `/api/v1/cart/items/{itemId}` | 🔒 | Remove item |
+| `DELETE` | `/api/v1/cart` | 🔒 | Limpa o carrinho |
+
+### Pedidos
+
+| Método | Rota | Acesso | Descrição |
+|--------|------|--------|-----------|
+| `POST` | `/api/v1/orders` | 🔒 | Checkout do carrinho |
+| `GET` | `/api/v1/orders` | 🔒 | Pedidos do usuário (paginado) |
+| `GET` | `/api/v1/orders/{id}` | 🔒 | Detalhe de um pedido (dono) |
+| `POST` | `/api/v1/orders/{id}/pay` | 🔒 | Paga pedido pendente (simulado) |
+| `PATCH` | `/api/v1/orders/{id}/status` | 👑 | Atualiza status do pedido |
+
+---
+
+## 🧪 Exemplos de uso
+
+### 1. Login e obtenção do token
+
+```bash
+# -c salva o cookie HttpOnly de refresh; -b envia o cookie nas chamadas seguintes
+TOKEN=$(curl -s -c cookies.txt -X POST http://localhost:8080/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"customer@ecommerce.com","password":"Customer@123"}' \
+  | jq -r '.token')
+
+# Renovar o access token (rotaciona o refresh token no cookie)
+TOKEN=$(curl -s -b cookies.txt -c cookies.txt -X POST \
+  http://localhost:8080/api/v1/auth/refresh | jq -r '.token')
+
+# Encerrar a sessão (revoga o refresh token no servidor)
+curl -s -b cookies.txt -X POST http://localhost:8080/api/v1/auth/logout
+```
+
+### 2. Listar produtos
+
+```bash
+curl "http://localhost:8080/api/v1/products?page=0&size=5&sort=price,asc"
+```
+
+### 3. Adicionar item ao carrinho
+
+```bash
+curl -X POST http://localhost:8080/api/v1/cart/items \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"productId":1,"quantity":2}'
+```
+
+### 4. Checkout
+
+```bash
+curl -X POST http://localhost:8080/api/v1/orders \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### 5. Pagar pedido
+
+```bash
+curl -X POST http://localhost:8080/api/v1/orders/1/pay \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### 6. Admin atualiza status do pedido
+
+```bash
+ADMIN_TOKEN=$(curl -s -X POST http://localhost:8080/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@ecommerce.com","password":"Admin@123"}' \
+  | jq -r '.token')
+
+curl -X PATCH http://localhost:8080/api/v1/orders/1/status \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"status":"SHIPPED"}'
+```
+
+---
+
+## 🧪 Testes
+
+```bash
+./mvnw test
+```
+
+A suíte é composta por:
+
+- **Testes unitários** (JUnit 5 + Mockito): `JwtService` (issuer, expiração, segredo fraco), `RefreshTokenService` (hash, rotação, reuso, expiração), `ProductService`, `OrderService`
+- **Testes de integração de segurança** via MockMvc (`SecurityIntegrationTest`, `AuthRateLimitIntegrationTest`): 401/403 em JSON, headers de segurança, `X-Request-Id`, CORS allowlist, RBAC, cookie `HttpOnly`/`SameSite=Strict`/`Path`, rotação/revogação de refresh token, senha fraca, sort inválido e 429 com `Retry-After`
+- **Teste de integração** com H2 em modo PostgreSQL (`@SpringBootTest`): valida Flyway, mapeamento JPA (`validate`), Spring Security beans, cache e o fluxo completo de compra
+- **Teste de integração com PostgreSQL real** via Testcontainers (`PostgresTestcontainersTest`): executa as migrations no Postgres. É **ignorado automaticamente** se o Docker não estiver disponível (roda normalmente no CI)
+- **Cobertura** gerada pelo JaCoCo em `target/site/jacoco/` durante `./mvnw verify`
+
+---
+
+## 🐳 Docker
+
+A imagem usa **multi-stage build** (build com Maven/JDK 21 e runtime apenas com JRE 21), executando como usuário não-root:
+
+```bash
+docker build -t ecommerce-api .
+docker run -p 8080:8080 \
+  -e DB_URL=jdbc:postgresql://host.docker.internal:5432/ecommerce \
+  ecommerce-api
+```
+
+---
+
+## 🔁 CI/CD
+
+No repositório raiz, `.github/workflows/ci.yml` executa em cada push/PR para `main` (backend com `./mvnw -B verify` + relatórios/JaCoCo, frontend com build e testes, e build das imagens Docker) e `.github/workflows/security.yml` roda CodeQL, Trivy, Gitleaks e dependency review. O workflow legado em `ecommerce-api/.github/workflows/ci.yml` é mantido para builds isolados da API.
+
+---
+
+## 📈 Possíveis evoluções
+
+- Mensageria assíncrona com RabbitMQ/Kafka para eventos de pedido e pagamento
+- JWT com chaves assimétricas (RS256/ES256) e rotação via JWKS
+- Rate limiting distribuído com Redis/Bucket4j (o atual é em memória, por instância)
+- MFA/TOTP para administradores e trilha de auditoria persistente
+- Testes de contrato e carga (Gatling/k6) e E2E
+- Observabilidade com Prometheus + Grafana e alertas
+- Deploy automatizado (AWS ECS / Kubernetes) com HTTPS obrigatório e pipeline de CD
+
+---
+
+## 📄 Licença
+
+Projeto sob licença MIT — sinta-se livre para usar como referência de estudos e portfólio.
