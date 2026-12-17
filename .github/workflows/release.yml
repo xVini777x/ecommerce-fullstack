@@ -1,0 +1,201 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Tag da imagem usada no deploy (edge, latest, 1.2.3 ou sha-<commit>)"
+        required: false
+        default: edge
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish ${{ matrix.component }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: api
+            context: ./ecommerce-api
+            title: ecommerce-api
+            description: Spring Boot REST API for the e-commerce portfolio
+          - component: web
+            context: ./frontend
+            title: ecommerce-web
+            description: Angular SPA served by Nginx for the e-commerce portfolio
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Compute image prefix
+        id: prefix
+        run: echo "value=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ steps.prefix.outputs.value }}/${{ matrix.component }}
+          labels: |
+            org.opencontainers.image.title=${{ matrix.title }}
+            org.opencontainers.image.description=${{ matrix.description }}
+            org.opencontainers.image.licenses=MIT
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=long,prefix=sha-
+            type=raw,value=edge,enable={{is_default_branch}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+
+      - name: Build and push image
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.component }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.component }}
+          # Attach SLSA build provenance and an SBOM attestation to the image.
+          provenance: mode=max
+          sbom: true
+
+      - name: Generate SPDX SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ steps.prefix.outputs.value }}/${{ matrix.component }}@${{ steps.build.outputs.digest }}
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ secrets.GITHUB_TOKEN }}
+          format: spdx-json
+          output-file: sbom-${{ matrix.component }}.spdx.json
+          artifact-name: sbom-${{ matrix.component }}
+          upload-artifact: true
+          upload-release-assets: false
+          dependency-snapshot: false
+
+  smoke:
+    name: Smoke test published images
+    runs-on: ubuntu-latest
+    needs: publish
+    timeout-minutes: 20
+    env:
+      POSTGRES_DB: ecommerce
+      POSTGRES_USER: ecommerce
+      POSTGRES_PASSWORD: smoke-postgres-password
+      REDIS_PASSWORD: smoke-redis-password
+      JWT_ISSUER: ecommerce-api
+      COOKIE_SECURE: "false"
+      CORS_ALLOWED_ORIGINS: http://localhost:8080
+      RATE_LIMIT_ENABLED: "false"
+      SEED_ENABLED: "true"
+      SWAGGER_ENABLED: "false"
+      WEB_PORT: "8080"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Generate ephemeral secrets and image reference
+        run: |
+          {
+            echo "JWT_SECRET=$(openssl rand -hex 48)"
+            echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY,,}"
+            echo "IMAGE_TAG=sha-${GITHUB_SHA}"
+          } >> "$GITHUB_ENV"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull and start the published stack
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
+
+      - name: Wait for the stack to become healthy
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/ >/dev/null \
+              && curl -fsS http://localhost:8080/api/v1/products >/dev/null; then
+              echo "Published stack is healthy after ${attempt} attempt(s)."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Stack did not become healthy in time." >&2
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml logs --no-color >&2 || true
+          exit 1
+
+      - name: Tear down the stack
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml down -v
+
+  deploy:
+    name: Deploy to production host
+    runs-on: ubuntu-latest
+    needs: [publish, smoke]
+    if: github.event_name == 'workflow_dispatch' && vars.DEPLOY_ENABLED == 'true'
+    environment:
+      name: production
+      url: ${{ vars.DEPLOY_URL }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Compute image prefix
+        id: prefix
+        run: echo "value=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1
+        env:
+          IMAGE_PREFIX: ${{ steps.prefix.outputs.value }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          DEPLOY_URL: ${{ vars.DEPLOY_URL }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: IMAGE_PREFIX,IMAGE_TAG,DEPLOY_PATH,DEPLOY_URL
+          script: |
+            set -eu
+            cd "$DEPLOY_PATH"
+            git fetch origin main
+            git checkout main
+            git pull --ff-only origin main
+            export IMAGE_PREFIX IMAGE_TAG
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --remove-orphans
+            docker image prune -f
+            curl -fsS "${DEPLOY_URL}/api/v1/products" >/dev/null
+            echo "Deploy finished: ${DEPLOY_URL} running ${IMAGE_PREFIX}/web:${IMAGE_TAG}"

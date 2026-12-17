@@ -38,6 +38,14 @@ updates:
       # The version is therefore pinned manually in .github/workflows/security.yml.
       - dependency-name: "aquasecurity/trivy-action"
 
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      compose-images:
+        patterns: ["*"]
+
   - package-ecosystem: docker
     directory: /ecommerce-api
     schedule:

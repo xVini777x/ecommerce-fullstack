@@ -1,0 +1,19 @@
+name: ecommerce-portfolio
+
+# Production override: runs the images published to GHCR by the Release
+# workflow instead of building them locally.
+#
+#   export IMAGE_TAG=sha-<commit>   # or latest / 1.2.3
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
+#
+# See docs/DEPLOY.md for the full deployment, rollback and HTTPS setup.
+
+services:
+  api:
+    image: ${IMAGE_PREFIX:-ghcr.io/xvini777x/ecommerce-fullstack}/api:${IMAGE_TAG:-latest}
+    pull_policy: always
+
+  web:
+    image: ${IMAGE_PREFIX:-ghcr.io/xvini777x/ecommerce-fullstack}/web:${IMAGE_TAG:-latest}
+    pull_policy: always
