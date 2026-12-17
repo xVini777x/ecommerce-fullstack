@@ -24,13 +24,27 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+    ignore:
+      # The trivy-action repo mixes "0.35.0" and "v0.36.0" tag styles, so
+      # Dependabot rewrites the reference to a tag that does not exist.
+      # The version is therefore pinned manually in .github/workflows/security.yml.
+      - dependency-name: "aquasecurity/trivy-action"
 
   - package-ecosystem: docker
     directory: /ecommerce-api
     schedule:
       interval: weekly
+    groups:
+      api-images:
+        patterns: ["*"]
 
   - package-ecosystem: docker
     directory: /frontend
     schedule:
       interval: weekly
+    groups:
+      web-images:
+        patterns: ["*"]
