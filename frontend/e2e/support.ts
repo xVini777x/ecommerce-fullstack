@@ -58,8 +58,13 @@ export async function registerCustomer(page: Page, name: string, email: string):
 }
 
 export async function logout(page: Page): Promise<void> {
+  const logoutResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes('/api/v1/auth/logout') && response.request().method() === 'POST',
+  );
   await page.locator('button[aria-haspopup="menu"]').click();
   await page.getByRole('menuitem', { name: 'Sair da conta' }).click();
+  expect((await logoutResponse).status()).toBe(204);
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('link', { name: 'Entrar', exact: true })).toBeVisible();
 }

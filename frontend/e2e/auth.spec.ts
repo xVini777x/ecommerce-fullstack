@@ -38,7 +38,7 @@ test.describe('Autenticação e sessão', () => {
     await submitLogin(page);
 
     await expect(page).toHaveURL(/\/carrinho$/);
-    await expect(page.getByRole('heading', { name: 'Seu carrinho' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Seu carrinho', exact: true })).toBeVisible();
   });
 
   test('restaura a sessão ao recarregar e expira quando o refresh token some', async ({

@@ -15,7 +15,7 @@ test.describe('Carrinho, checkout e pagamento', () => {
 
     await page.getByRole('link', { name: 'Carrinho de compras' }).click();
     await expect(page).toHaveURL(/\/carrinho$/);
-    await expect(page.getByRole('heading', { name: 'Seu carrinho' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Seu carrinho', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Clean Code', exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Aumentar quantidade' }).click();
