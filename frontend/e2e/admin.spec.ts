@@ -26,7 +26,7 @@ test.describe('Administração de produtos', () => {
     await dialog.locator('#product-sku').fill(sku);
     await dialog.locator('#product-category').selectOption({ index: 0 });
     await dialog.locator('#product-price').fill('199.90');
-    await dialog.locator('#product-stock').fill('7');
+    await dialog.locator('#product-stock').fill('4');
     await dialog.locator('#product-description').fill('Produto criado pelo teste E2E.');
     await dialog.getByRole('button', { name: 'Cadastrar produto' }).click();
 
@@ -38,7 +38,7 @@ test.describe('Administração de produtos', () => {
     const row = page.locator('article').filter({ hasText: productName });
     await expect(row).toBeVisible();
     await expect(row).toContainText(sku);
-    await expect(row).toContainText('7 un. · baixo');
+    await expect(row).toContainText('4 un. · baixo');
 
     await page.getByRole('button', { name: `Editar ${productName}` }).click();
     const editDialog = page.getByRole('dialog');
