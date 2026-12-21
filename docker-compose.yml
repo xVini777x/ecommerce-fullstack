@@ -65,6 +65,8 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080}
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
       AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-20}
+      # Backend do rate limit: "redis" (distribuído via Bucket4j) ou "memory".
+      RATE_LIMIT_BACKEND: ${RATE_LIMIT_BACKEND:-redis}
       # Opt-in para o Prometheus raspar /actuator/prometheus sem autenticação.
       METRICS_SCRAPE_ENABLED: ${METRICS_SCRAPE_ENABLED:-false}
       # nginx overwrites X-Forwarded-For with the real client address.
