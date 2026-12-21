@@ -15,7 +15,8 @@ public record SecurityProperties(
         List<String> corsAllowedOrigins,
         boolean rateLimitEnabled,
         int authRateLimit,
-        boolean trustForwardedFor) {
+        boolean trustForwardedFor,
+        boolean metricsScrapeEnabled) {
 
     private static final int DEFAULT_AUTH_RATE_LIMIT = 20;
 

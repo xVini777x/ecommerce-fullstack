@@ -30,6 +30,7 @@ app:
     rate-limit-enabled: ${RATE_LIMIT_ENABLED:true}
     auth-rate-limit: ${AUTH_RATE_LIMIT:20}
     trust-forwarded-for: ${TRUST_FORWARDED_FOR:true}
+    metrics-scrape-enabled: ${METRICS_SCRAPE_ENABLED:false}
   seed:
     enabled: ${SEED_ENABLED:false}
 

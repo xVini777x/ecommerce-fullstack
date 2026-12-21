@@ -97,21 +97,28 @@ public class SecurityConfig {
                         .httpStrictTransportSecurity(hsts -> hsts
                                 .includeSubDomains(true)
                                 .maxAgeInSeconds(31536000)))
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(
-                                "/api/v1/auth/**",
-                                "/v3/api-docs/**",
-                                "/swagger-ui/**",
-                                "/swagger-ui.html",
-                                "/actuator/health",
-                                "/actuator/health/**",
-                                "/error")
-                        .permitAll()
-                        .requestMatchers("/actuator/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/products/stats").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/products/**", "/api/v1/categories/**")
-                        .permitAll()
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers(
+                            "/api/v1/auth/**",
+                            "/v3/api-docs/**",
+                            "/swagger-ui/**",
+                            "/swagger-ui.html",
+                            "/actuator/health",
+                            "/actuator/health/**",
+                            "/error")
+                            .permitAll();
+                    // Prometheus scraping is opt-in (metrics are ADMIN-only by default).
+                    // When enabled, the API is only reachable internally (no published
+                    // port) and nginx blocks /actuator/ externally.
+                    if (securityProperties.metricsScrapeEnabled()) {
+                        auth.requestMatchers("/actuator/prometheus").permitAll();
+                    }
+                    auth.requestMatchers("/actuator/**").hasRole("ADMIN")
+                            .requestMatchers(HttpMethod.GET, "/api/v1/products/stats").hasRole("ADMIN")
+                            .requestMatchers(HttpMethod.GET, "/api/v1/products/**", "/api/v1/categories/**")
+                            .permitAll()
+                            .anyRequest().authenticated();
+                })
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) -> writeError(
                                 request, response, HttpStatus.UNAUTHORIZED,

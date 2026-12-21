@@ -59,6 +59,9 @@ app:
     auth-rate-limit: ${AUTH_RATE_LIMIT:20}
     # Only enable behind a trusted reverse proxy that overwrites X-Forwarded-For
     trust-forwarded-for: ${TRUST_FORWARDED_FOR:false}
+    # Expose /actuator/prometheus without authentication for scraping
+    # (only meaningful when the API is reachable exclusively on an internal network).
+    metrics-scrape-enabled: ${METRICS_SCRAPE_ENABLED:false}
   seed:
     enabled: ${SEED_ENABLED:true}
 
