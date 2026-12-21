@@ -63,6 +63,8 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 - **Limpeza periódica** de tokens expirados via job agendado (`@Scheduled`).
 - **Senhas**: BCrypt com custo 12; nunca retornadas nas respostas; política de senha no cadastro (8–100 caracteres, ao menos uma letra e um número).
 - **Enumeração de usuários**: login retorna a mesma mensagem genérica para e-mail inexistente ou senha incorreta.
+- **MFA (TOTP) para administradores**: cadastro em `POST /api/v1/auth/mfa/enroll` (gera segredo base32 + URI `otpauth://`) e confirmação em `POST /api/v1/auth/mfa/confirm`, ambos restritos a `ADMIN`. Com MFA habilitado, o login devolve `202` com um token de desafio curto (5 min, claim `mfa_pending`) em vez das credenciais; o segundo fator é validado em `POST /api/v1/auth/mfa/verify`. O TOTP segue o RFC 6238 (HMAC-SHA1, 6 dígitos, janela de 30s com tolerância ±1) e a comparação é em tempo constante. Tokens de desafio não funcionam como access token.
+- **Trilha de auditoria persistente**: eventos de segurança (login sucesso/falha, refresh, cadastro/confirmação/verificação de MFA) são gravados na tabela `audit_log` via `AuditLogService` em transação `REQUIRES_NEW`, sobrevivendo a rollbacks do fluxo de negócio.
 
 #### Autorização
 
@@ -156,7 +158,7 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 | **A04 Insecure Design** | Access token curto + refresh com rotação/reuso; limites de payload/paginação; rate limit no login; mensagens genéricas; profile `prod` fail-fast |
 | **A05 Security Misconfiguration** | Headers de segurança, CORS allowlist, Swagger/seed desligados em prod, actuator com `show-details: never`, `server_tokens off`, containers non-root, `.env` ignorado |
 | **A06 Vulnerable and Outdated Components** | Dependabot, CodeQL, Trivy (fs e imagens), dependency review, JaCoCo e testes automatizados com gates de cobertura no backend e no frontend |
-| **A07 Identification and Authentication Failures** | Política de senha, BCrypt, mensagens genéricas, rate limiting com `Retry-After`, expiração curta de access token, revogação de refresh no logout e por reuso |
+| **A07 Identification and Authentication Failures** | Política de senha, BCrypt, mensagens genéricas, rate limiting com `Retry-After`, MFA (TOTP) para `ADMIN`, expiração curta de access token, revogação de refresh no logout e por reuso |
 | **A08 Software and Data Integrity Failures** | Dependabot + dependency review; builds reproduzíveis via Maven Wrapper e `npm ci`; pipeline de CI obrigatória; imagens publicadas com SBOM SPDX, provenance SLSA e tags imutáveis por commit |
 | **A09 Security Logging and Monitoring Failures** | `requestId` validado em logs e respostas; logs de segurança sem dados controlados pelo cliente (anti log injection); métricas de autenticação, pedidos e pagamentos no Prometheus; logs de reuso de refresh token e rate limit excedido |
 | **A10 Server-Side Request Forgery** | Não há requisições outbound controladas por entrada do usuário; pagamento é simulado internamente |
@@ -168,8 +170,6 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 | Limitação | Risco / contexto | Evolução recomendada |
 |-----------|------------------|----------------------|
 | Cookies cross-site (front e API em domínios distintos) | Em dev cross-port `localhost` funciona por ser same-site; domínios distintos exigiriam `SameSite=None; Secure`, CORS restrito e cookies de terceiros | Manter same-origin via proxy reverso (como no compose); a proteção CSRF já usa token double-submit dedicado |
-| Sem MFA para administradores | Conta admin comprometida tem alto impacto | TOTP/WebAuthn para `ADMIN` |
-| Sem trilha de auditoria persistente | Logs de segurança ficam apenas no stdout | Audit log estruturado (JSON) + retenção/SIEM |
 | Sem bloqueio de conta por tentativas | Rate limit mitiga, mas não bloqueia usuário específico | Lockout progressivo ou CAPTCHA após N falhas |
 | Seed com credenciais de demonstração | Habilitado no compose local | Já desabilitado por padrão em `prod`; remover em deploy real |
 | CSP usa `'unsafe-inline'` para estilos | Necessário para Angular Material/Tailwind em runtime | Migrar para nonces/hashes se viável |

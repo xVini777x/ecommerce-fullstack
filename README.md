@@ -84,6 +84,8 @@ O login gera duas credenciais com propósitos diferentes:
 
 O access token é assinado com **RS256** (chave privada RSA, com `kid` no header para rotação de chaves); a chave pública é exposta em `/.well-known/jwks.json` para consumidores externos.
 
+Contas de administrador podem habilitar **MFA (TOTP)**; nesse caso, o login devolve `202` com um token de desafio curto e o segundo fator é validado em `POST /api/v1/auth/mfa/verify`.
+
 Quando o access token expira ou a página é recarregada, o frontend chama `POST /api/v1/auth/refresh` (o cookie vai junto) e recebe um novo access token. Cada refresh invalida o token anterior e emite outro. Se um token já usado for apresentado de novo, o servidor entende que houve vazamento e revoga todas as sessões daquele usuário. O logout (`POST /api/v1/auth/logout`) revoga o token no servidor e apaga o cookie.
 
 O código do frontend que implementa esse fluxo está em `frontend/src/app/core/stores/auth.store.ts` e `frontend/src/app/core/interceptors/auth.interceptor.ts`. No backend, a lógica fica em `ecommerce-api/src/main/java/com/portfolio/ecommerce/security/`.
@@ -279,6 +281,8 @@ Legenda: público, autenticado (Bearer) ou admin.
 | `POST` | `/api/v1/auth/refresh` | cookie | Gera novo access token e rotaciona o refresh token |
 | `POST` | `/api/v1/auth/logout` | cookie | Revoga a sessão e limpa o cookie |
 | `GET` | `/.well-known/jwks.json` | público | Chaves públicas RS256 (JWKS) para validação externa |
+| `POST` | `/api/v1/auth/mfa/enroll`, `/api/v1/auth/mfa/confirm` | admin | Cadastra e ativa o MFA (TOTP) |
+| `POST` | `/api/v1/auth/mfa/verify` | token de desafio | Conclui o login com o segundo fator |
 | `GET` | `/api/v1/categories`, `/api/v1/categories/{id}` | público | Consulta categorias |
 | `POST/PUT/DELETE` | `/api/v1/categories/**` | admin | Gerencia categorias |
 | `GET` | `/api/v1/products` | público | Busca paginada (`name`, `categoryId`, `page`, `size`, `sort`) |
