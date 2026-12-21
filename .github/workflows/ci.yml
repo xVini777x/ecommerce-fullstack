@@ -125,8 +125,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Generate ephemeral JWT secret
-        run: echo "JWT_SECRET=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
+      - name: Generate ephemeral JWT key
+        run: echo "JWT_PRIVATE_KEY=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -outform DER 2>/dev/null | base64 -w0)" >> "$GITHUB_ENV"
 
       - name: Set up Node.js 24
         uses: actions/setup-node@v7
