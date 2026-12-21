@@ -43,8 +43,13 @@ server:
 
 app:
   jwt:
-    # Must be at least 32 bytes long (HS256). Override in every real deployment.
-    secret: ${JWT_SECRET:change-me-in-production-this-is-a-very-long-secret-key-1234567890}
+    # Chave privada RSA (PKCS#8): PEM com cabeçalhos ou Base64 do DER.
+    # Em dev, se ausente, uma chave efêmera é gerada (tokens invalidam no restart).
+    private-key-pem: ${JWT_PRIVATE_KEY:}
+    key-id: ${JWT_KEY_ID:signing-key}
+    # Chave anterior para rotação (opcional): tokens por ela assinados seguem válidos.
+    previous-private-key-pem: ${JWT_PREVIOUS_PRIVATE_KEY:}
+    previous-key-id: ${JWT_PREVIOUS_KEY_ID:signing-key-previous}
     # Short-lived access token (default 15 minutes)
     expiration-ms: ${JWT_EXPIRATION_MS:900000}
     # Opaque refresh token lifetime (default 7 days)

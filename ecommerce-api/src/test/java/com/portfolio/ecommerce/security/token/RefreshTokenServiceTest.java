@@ -40,7 +40,7 @@ class RefreshTokenServiceTest {
     @BeforeEach
     void setUp() {
         JwtProperties properties = new JwtProperties(
-                "test-secret-key-that-is-long-enough-for-hs256-signing-1234567890",
+                null, "signing-key", null, "signing-key-previous",
                 900_000L, 604_800_000L, "ecommerce-api");
         refreshTokenService = new RefreshTokenService(refreshTokenRepository, properties);
     }

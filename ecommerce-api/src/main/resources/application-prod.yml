@@ -20,7 +20,10 @@ spring:
 
 app:
   jwt:
-    secret: ${JWT_SECRET}
+    private-key-pem: ${JWT_PRIVATE_KEY}
+    key-id: ${JWT_KEY_ID:signing-key}
+    previous-private-key-pem: ${JWT_PREVIOUS_PRIVATE_KEY:}
+    previous-key-id: ${JWT_PREVIOUS_KEY_ID:signing-key-previous}
     issuer: ${JWT_ISSUER:ecommerce-api}
     expiration-ms: ${JWT_EXPIRATION_MS:900000}
     refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}

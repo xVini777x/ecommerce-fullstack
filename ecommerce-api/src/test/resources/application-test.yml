@@ -19,7 +19,6 @@ spring:
 
 app:
   jwt:
-    secret: test-secret-key-that-is-long-enough-for-hs256-signing-1234567890
     expiration-ms: 3600000
     refresh-expiration-ms: 604800000
     issuer: ecommerce-api
