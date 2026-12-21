@@ -30,7 +30,7 @@ O projeto foi construído como portfólio backend/full-stack, com atenção espe
 | Cache | Spring Cache + Redis 7 (Lettuce) |
 | Documentação da API | SpringDoc OpenAPI 3 / Swagger UI |
 | Mapeamento e boilerplate | MapStruct 1.6, Lombok |
-| Observabilidade | Actuator + Micrometer Prometheus |
+| Observabilidade | Actuator (health/liveness/readiness + Prometheus), logs estruturados em JSON |
 | Testes | JUnit 5, Mockito, H2 (modo PostgreSQL), Testcontainers, JaCoCo |
 | Build | Maven Wrapper (`mvnw`) |
 
@@ -151,6 +151,8 @@ sequenceDiagram
 ├── .github/workflows/        # ci.yml, security.yml e release.yml
 ├── docker-compose.yml        # stack completa (web, api, postgres, redis)
 ├── docker-compose.prod.yml   # override que usa as imagens publicadas no GHCR
+├── docker-compose.observability.yml  # override Prometheus + Grafana
+├── observability/            # config do Prometheus e provisioning do Grafana
 ├── .env.example              # modelo de variáveis de ambiente
 ├── LICENSE                   # licença MIT
 └── README.md
@@ -321,6 +323,37 @@ npm run test:e2e
 ```
 
 Os testes E2E ficam em `frontend/e2e/` e cobrem cadastro/login/logout, preservação de rota protegida, restauração de sessão e expiração do refresh token, catálogo (busca, filtro, ordenação e detalhe), carrinho/checkout/pagamento e CRUD de produtos no painel admin, incluindo bloqueio de cliente em rota administrativa.
+
+## Observabilidade
+
+### Logs estruturados
+
+No profile `prod` a API emite **logs em JSON** (um objeto por linha) via `logback-spring.xml` + `logstash-logback-encoder`, incluindo `@timestamp`, `level`, `logger`, `message` e o `requestId` de correlação (o mesmo `X-Request-Id` devolvido nas respostas e nos erros). Isso facilita a coleta por Loki, Elasticsearch ou CloudWatch. Em desenvolvimento a saída permanece legível no console.
+
+### Health checks (liveness/readiness)
+
+O Actuator expõe os probes:
+
+- `GET /actuator/health` — estado geral (sem detalhes);
+- `GET /actuator/health/liveness` — processo vivo;
+- `GET /actuator/health/readiness` — pronto para atender (considera banco e Redis).
+
+O `docker-compose.yml` usa o readiness no healthcheck da API e o Nginx só sobe depois que a API fica saudável.
+
+### Métricas com Prometheus e Grafana
+
+As métricas Micrometer são expostas em `GET /actuator/prometheus` (por padrão restrito a `ADMIN`). Para subir a stack de observabilidade local:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d
+```
+
+O override ativa `METRICS_SCRAPE_ENABLED=true` (o endpoint de métricas fica acessível **apenas na rede interna**; o Nginx continua bloqueando `/actuator/` externamente) e adiciona:
+
+- **Prometheus** raspando `api:8080/actuator/prometheus` a cada 15s;
+- **Grafana** em <http://localhost:3000> (`admin`/`admin`), com datasource e o dashboard *E-commerce API* já provisionados.
+
+Métricas de negócio expostas: `ecommerce_orders_created_total`, `ecommerce_payments_processed_total`, `ecommerce_orders_status_changes_total` (com rótulos `from`/`to`) e `ecommerce_auth_attempts_total` (com rótulo `result`).
 
 ## CI e segurança
 

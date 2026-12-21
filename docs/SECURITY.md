@@ -94,7 +94,9 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 
 #### Observabilidade e configuração
 
-- Spring Boot Actuator com `health` (detalhes ocultos), `info` e `prometheus`; demais endpoints não expostos e todos (exceto health) exigem `ADMIN`.
+- Spring Boot Actuator com `health` (detalhes ocultos, incluindo os probes `liveness` e `readiness`), `info` e `prometheus`; demais endpoints não expostos e todos (exceto `health/**`) exigem `ADMIN`.
+- **Logs estruturados**: no profile `prod`, `logback-spring.xml` + `logstash-logback-encoder` emitem logs em JSON (um objeto por linha) com `@timestamp`, `level`, `logger`, `message` e o `requestId` do MDC — o mesmo valor devolvido no header `X-Request-Id` e nos erros, permitindo correlacionar logs e respostas.
+- **Scraping opt-in**: `/actuator/prometheus` é `ADMIN` por padrão; só é exposto sem autenticação quando `METRICS_SCRAPE_ENABLED=true`, usado exclusivamente no compose de observabilidade (a API não tem porta publicada e o Nginx bloqueia `/actuator/` externamente).
 - `MetricsEventListener`: contadores Micrometer para pedidos criados, pagamentos processados, mudanças de status e tentativas de autenticação (sucesso/falha).
 - Profile `prod` (`application-prod.yml`): exige `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`, `JWT_SECRET` e `CORS_ALLOWED_ORIGINS` por variável de ambiente (sem defaults inseguros); `COOKIE_SECURE=true` por padrão; Swagger e seed desabilitados por padrão.
 - Flyway gerencia o schema; Hibernate apenas valida (`ddl-auto: validate`).
@@ -119,8 +121,9 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 
 - `docker-compose.yml` na raiz:
   - `postgres` e `redis` em rede `backend` **interna**, sem portas publicadas; Redis protegido por senha;
-  - `api` sem porta publicada, acessível apenas pela rede `edge` via Nginx, usando `SPRING_PROFILES_ACTIVE=prod`;
-  - `web` (Nginx) é o único serviço com porta pública (`WEB_PORT`, default `8080`).
+  - `api` sem porta publicada, acessível apenas pela rede `edge` via Nginx, usando `SPRING_PROFILES_ACTIVE=prod`, com healthcheck de readiness em `/actuator/health/readiness`;
+  - `web` (Nginx) é o único serviço com porta pública (`WEB_PORT`, default `8080`), com healthcheck próprio e `depends_on` no estado saudável da API.
+- `docker-compose.observability.yml`: override que adiciona Prometheus e Grafana (com datasource e dashboard provisionados) e ativa `METRICS_SCRAPE_ENABLED=true` na API, expondo as métricas apenas na rede interna.
 - `frontend/nginx.conf`: headers de segurança (CSP com `frame-ancestors 'none'`, HSTS, `X-Frame-Options`, `Permissions-Policy`, `COOP`, `CORP`), `server_tokens off`, `client_max_body_size 1m`, bloqueio de `/actuator/` com 404, fallback de SPA e proxy `/api/` com `X-Forwarded-For` sobrescrito.
 - Imagens executam como **non-root** (`spring` no backend; `USER 101:101` explícito no frontend). O build aplica patches de SO (`apt-get upgrade` na base `eclipse-temurin:21-jre-noble` e `apk upgrade --no-cache` na `nginx-unprivileged:1.31-alpine`) para reduzir CVEs de pacotes do sistema apontadas pelo Trivy.
 - `.env.example` documenta todas as variáveis; `.env` está no `.gitignore`; compose falha com mensagem clara se `POSTGRES_PASSWORD`, `REDIS_PASSWORD` ou `JWT_SECRET` não forem definidos.
