@@ -4,6 +4,7 @@ import com.portfolio.ecommerce.security.auth.dto.AuthResponse;
 import com.portfolio.ecommerce.security.auth.dto.CsrfTokenResponse;
 import com.portfolio.ecommerce.security.auth.dto.LoginRequest;
 import com.portfolio.ecommerce.security.auth.dto.RegisterRequest;
+import com.portfolio.ecommerce.security.mfa.dto.MfaRequiredResponse;
 import com.portfolio.ecommerce.security.token.InvalidRefreshTokenException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
@@ -48,13 +49,18 @@ public class AuthController {
                 .body(result.response());
     }
 
-    @Operation(summary = "Authenticate and obtain a short-lived JWT access token")
+    @Operation(summary = "Authenticate and obtain a short-lived JWT access token (or an MFA challenge)")
     @PostMapping("/login")
-    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
-        AuthResult result = authService.login(request);
+    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
+        LoginResult result = authService.login(request);
+        if (result.mfaRequired()) {
+            return ResponseEntity.status(HttpStatus.ACCEPTED)
+                    .body(new MfaRequiredResponse(true, result.mfaToken()));
+        }
+        AuthResult auth = result.auth();
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, cookieService.create(result.refreshToken()).toString())
-                .body(result.response());
+                .header(HttpHeaders.SET_COOKIE, cookieService.create(auth.refreshToken()).toString())
+                .body(auth.response());
     }
 
     @Operation(summary = "Rotate the HttpOnly refresh token and issue a new access token")

@@ -2,6 +2,7 @@ package com.portfolio.ecommerce.common.exception;
 
 import com.portfolio.ecommerce.common.dto.ApiError;
 import com.portfolio.ecommerce.security.filter.RequestIdFilter;
+import com.portfolio.ecommerce.security.mfa.MfaException;
 import com.portfolio.ecommerce.security.token.InvalidRefreshTokenException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -108,6 +109,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InvalidRefreshTokenException.class)
     public ResponseEntity<ApiError> handleInvalidRefreshToken(
             InvalidRefreshTokenException ex, HttpServletRequest request) {
+        return build(HttpStatus.UNAUTHORIZED, ex.getMessage(), request, null);
+    }
+
+    @ExceptionHandler(MfaException.class)
+    public ResponseEntity<ApiError> handleMfa(MfaException ex, HttpServletRequest request) {
         return build(HttpStatus.UNAUTHORIZED, ex.getMessage(), request, null);
     }
 

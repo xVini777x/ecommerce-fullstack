@@ -3,11 +3,11 @@ package com.portfolio.ecommerce.security.auth;
 import com.portfolio.ecommerce.common.exception.DuplicateResourceException;
 import com.portfolio.ecommerce.common.exception.ResourceNotFoundException;
 import com.portfolio.ecommerce.security.CustomUserDetailsService;
+import com.portfolio.ecommerce.security.audit.AuditLogService;
 import com.portfolio.ecommerce.security.auth.dto.AuthResponse;
 import com.portfolio.ecommerce.security.auth.dto.LoginRequest;
 import com.portfolio.ecommerce.security.auth.dto.RegisterRequest;
 import com.portfolio.ecommerce.security.jwt.JwtService;
-import com.portfolio.ecommerce.security.token.InvalidRefreshTokenException;
 import com.portfolio.ecommerce.security.token.RefreshTokenService;
 import com.portfolio.ecommerce.security.user.Role;
 import com.portfolio.ecommerce.security.user.User;
@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final CustomUserDetailsService userDetailsService;
     private final RefreshTokenService refreshTokenService;
+    private final AuditLogService auditLogService;
 
     @Transactional
     public AuthResult register(RegisterRequest request) {
@@ -52,17 +54,29 @@ public class AuthService {
     }
 
     @Transactional
-    public AuthResult login(LoginRequest request) {
+    public LoginResult login(LoginRequest request) {
         String email = request.email().trim().toLowerCase();
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(email, request.password()));
+        Authentication authentication;
+        try {
+            authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(email, request.password()));
+        } catch (AuthenticationException ex) {
+            auditLogService.record(AuditLogService.LOGIN_FAILURE, email, "invalid credentials");
+            throw ex;
+        }
 
         UserDetails userDetails = (UserDetails) authentication.getPrincipal();
         User user = userRepository.findByEmail(userDetails.getUsername())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
+        if (user.isMfaEnabled()) {
+            auditLogService.record(AuditLogService.LOGIN_SUCCESS, email, "MFA required");
+            return LoginResult.mfaRequired(jwtService.generateMfaToken(userDetails));
+        }
+
+        auditLogService.record(AuditLogService.LOGIN_SUCCESS, email, null);
         String refreshToken = refreshTokenService.issue(user);
-        return buildResult(user, userDetails, refreshToken);
+        return LoginResult.complete(buildResult(user, userDetails, refreshToken));
     }
 
     /**
@@ -74,6 +88,7 @@ public class AuthService {
     public AuthResult refresh(String rawRefreshToken) {
         RefreshTokenService.Rotation rotation = refreshTokenService.rotate(rawRefreshToken);
         User user = rotation.user();
+        auditLogService.record(AuditLogService.TOKEN_REFRESH, user.getEmail(), null);
         UserDetails userDetails = userDetailsService.loadUserByUsername(user.getEmail());
         return buildResult(user, userDetails, rotation.refreshToken());
     }

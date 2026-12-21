@@ -12,6 +12,7 @@ import com.portfolio.ecommerce.order.dto.OrderResponse;
 import com.portfolio.ecommerce.payment.PaymentService;
 import com.portfolio.ecommerce.security.auth.AuthResult;
 import com.portfolio.ecommerce.security.auth.AuthService;
+import com.portfolio.ecommerce.security.auth.LoginResult;
 import com.portfolio.ecommerce.security.auth.dto.LoginRequest;
 import com.portfolio.ecommerce.security.auth.dto.RegisterRequest;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,7 @@ import org.springframework.test.context.ActiveProfiles;
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -54,8 +56,10 @@ class EcommerceApiApplicationTests {
         assertNotNull(registered.refreshToken());
         assertEquals("CUSTOMER", registered.response().role());
 
-        AuthResult loggedIn = authService.login(
+        LoginResult loginResult = authService.login(
                 new LoginRequest("john.doe@example.com", "secret123"));
+        assertFalse(loginResult.mfaRequired());
+        AuthResult loggedIn = loginResult.auth();
         assertNotNull(loggedIn.response().token());
         assertNotNull(loggedIn.refreshToken());
 

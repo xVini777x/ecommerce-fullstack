@@ -98,15 +98,17 @@ public class SecurityConfig {
                                 .includeSubDomains(true)
                                 .maxAgeInSeconds(31536000)))
                 .authorizeHttpRequests(auth -> {
-                    auth.requestMatchers(
-                            "/api/v1/auth/**",
-                            "/v3/api-docs/**",
-                            "/swagger-ui/**",
-                            "/swagger-ui.html",
-                            "/.well-known/jwks.json",
-                            "/actuator/health",
-                            "/actuator/health/**",
-                            "/error")
+                    auth.requestMatchers(HttpMethod.POST, "/api/v1/auth/mfa/enroll", "/api/v1/auth/mfa/confirm")
+                            .hasRole("ADMIN")
+                            .requestMatchers(
+                                    "/api/v1/auth/**",
+                                    "/v3/api-docs/**",
+                                    "/swagger-ui/**",
+                                    "/swagger-ui.html",
+                                    "/.well-known/jwks.json",
+                                    "/actuator/health",
+                                    "/actuator/health/**",
+                                    "/error")
                             .permitAll();
                     // Prometheus scraping is opt-in (metrics are ADMIN-only by default).
                     // When enabled, the API is only reachable internally (no published
