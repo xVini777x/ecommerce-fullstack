@@ -100,6 +100,14 @@ jobs:
           upload-release-assets: false
           dependency-snapshot: false
 
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign image with cosign (keyless)
+        run: |
+          cosign sign --yes \
+            "${{ steps.prefix.outputs.value }}/${{ matrix.component }}@${{ steps.build.outputs.digest }}"
+
   smoke:
     name: Smoke test published images
     runs-on: ubuntu-latest

@@ -134,7 +134,7 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
   - **Trivy** para filesystem/misconfig/segredos e para as imagens da API e do frontend, com SARIF enviado ao GitHub Code Scanning;
   - **Gitleaks** para detecção de segredos no histórico;
   - **dependency-review-action** em pull requests, falhando em vulnerabilidades `high` ou superiores.
-- `.github/workflows/release.yml`: publica as imagens no GHCR com tags imutáveis (`sha-<commit>`, `X.Y.Z`) e móveis (`edge`, `latest`), anexa **SBOM SPDX** (artefato + attestation) e **provenance SLSA** (`mode=max`), executa um **smoke test** subindo a stack com as imagens publicadas e oferece deploy manual via SSH, restrito ao environment `production` e à variável `DEPLOY_ENABLED`. O processo e o rollback estão em [`docs/DEPLOY.md`](DEPLOY.md).
+- `.github/workflows/release.yml`: publica as imagens no GHCR com tags imutáveis (`sha-<commit>`, `X.Y.Z`) e móveis (`edge`, `latest`), anexa **SBOM SPDX** (artefato + attestation), **provenance SLSA** (`mode=max`) e assina cada imagem com **cosign (keyless)**, executa um **smoke test** subindo a stack com as imagens publicadas e oferece deploy manual via SSH, restrito ao environment `production` e à variável `DEPLOY_ENABLED`. O processo e o rollback estão em [`docs/DEPLOY.md`](DEPLOY.md).
 - Workflows com `permissions` mínimas e `concurrency` no CI e no release.
 - **Dependabot** semanal para Maven, npm, GitHub Actions, imagens Docker e arquivos Compose, com agrupamento de minor/patch.
 

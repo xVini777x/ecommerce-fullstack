@@ -63,13 +63,23 @@ Ou torne os pacotes públicos em **Packages → Package settings → Change visi
 
 ## Verificando a cadeia de suprimentos
 
-Cada build publica três artefatos de integridade:
+Cada build publica quatro artefatos de integridade:
 
 1. **SBOM SPDX** (`sbom-api` e `sbom-web`) como artefato da execução do workflow;
 2. **Attestation de SBOM** anexada à imagem no registry (`sbom: true` no buildx);
-3. **Provenance SLSA** no modo `max` (`provenance: mode=max`).
+3. **Provenance SLSA** no modo `max` (`provenance: mode=max`);
+4. **Assinatura cosign (keyless)**: cada imagem é assinada com uma chave efêmera emitida pelo Sigstore (Fulcio) usando a identidade OIDC do GitHub Actions, com registro no transparency log Rekor.
 
-O SBOM fica disponível em **Actions → Release → execução → Artifacts**. Para validar a provenance de uma imagem publicada com o GitHub CLI:
+O SBOM fica disponível em **Actions → Release → execução → Artifacts**. Para validar a assinatura de uma imagem publicada:
+
+```bash
+cosign verify \
+  --certificate-identity-regexp '^https://github.com/xVini777x/ecommerce-fullstack/' \
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+  ghcr.io/xvini777x/ecommerce-fullstack/api:latest
+```
+
+Para validar a provenance com o GitHub CLI:
 
 ```bash
 gh attestation verify \
