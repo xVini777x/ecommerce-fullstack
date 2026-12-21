@@ -65,10 +65,18 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080}
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
       AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-20}
+      # Opt-in para o Prometheus raspar /actuator/prometheus sem autenticação.
+      METRICS_SCRAPE_ENABLED: ${METRICS_SCRAPE_ENABLED:-false}
       # nginx overwrites X-Forwarded-For with the real client address.
       TRUST_FORWARDED_FOR: "true"
       SEED_ENABLED: ${SEED_ENABLED:-true}
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/readiness"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
     networks:
       - backend
       - edge
@@ -79,9 +87,16 @@ services:
       context: ./frontend
     restart: unless-stopped
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     ports:
       - "${WEB_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     networks:
       - edge
 

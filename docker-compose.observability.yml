@@ -1,0 +1,52 @@
+name: ecommerce-portfolio
+
+# Override de observabilidade: adiciona Prometheus + Grafana à stack base.
+# A API expõe /actuator/prometheus sem autenticação (opt-in via
+# METRICS_SCRAPE_ENABLED=true) e só é alcançável na rede interna do Docker;
+# o Nginx continua bloqueando /actuator/ externamente.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d
+#   # Grafana em http://localhost:3000 (usuário/senha padrão: admin/admin)
+#
+# Para derrubar tudo:
+#   docker compose -f docker-compose.yml -f docker-compose.observability.yml down -v
+
+services:
+  api:
+    environment:
+      METRICS_SCRAPE_ENABLED: "true"
+
+  prometheus:
+    image: prom/prometheus:v3.4.0
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - edge
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks:
+      - edge
+
+volumes:
+  prometheus-data:
+  grafana-data:
