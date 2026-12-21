@@ -45,7 +45,7 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       CACHE_TYPE: redis
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-production-this-is-a-very-long-secret-key-1234567890}
+      # Sem JWT_PRIVATE_KEY, a API gera uma chave RSA efêmera (tokens invalidam no restart).
     ports:
       - "8080:8080"
 

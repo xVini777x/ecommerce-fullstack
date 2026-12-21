@@ -56,7 +56,9 @@ services:
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD}
       # No default on purpose: the API fails fast if these are missing.
-      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no arquivo .env (>= 32 bytes)}
+      # Chave privada RSA (PKCS#8). Gere com:
+      #   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -outform DER | base64 -w0
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?Defina JWT_PRIVATE_KEY no arquivo .env (Base64 PKCS#8 ou PEM)}
       JWT_ISSUER: ${JWT_ISSUER:-ecommerce-api}
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-900000}
       JWT_REFRESH_EXPIRATION_MS: ${JWT_REFRESH_EXPIRATION_MS:-604800000}
