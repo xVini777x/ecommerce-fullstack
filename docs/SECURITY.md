@@ -88,7 +88,9 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 
 #### Rate limiting e correlação
 
-- `AuthRateLimitFilter`: janela deslizante de 60 segundos por IP em `/api/v1/auth/**`, configurável (`AUTH_RATE_LIMIT`, `RATE_LIMIT_ENABLED`). Excesso retorna `429` com `Retry-After` e corpo `ApiError`. O IP confiável só usa `X-Forwarded-For` quando `TRUST_FORWARDED_FOR=true` (habilitado no profile `prod` atrás do Nginx, que sobrescreve o header).
+- `AuthRateLimitFilter`: janela deslizante de 60 segundos por IP em `/api/v1/auth/**`, configurável (`AUTH_RATE_LIMIT`, `RATE_LIMIT_ENABLED`). Excesso retorna `429` com `Retry-After` e corpo `ApiError`. O IP confiável só usa `X-Forwarded-For` quando `TRUST_FORWARDED_FOR=true` (habilitado no profile `prod` atrás do Nginx, que sobrescreve o header). O algoritmo é delegado a um `RateLimiter` selecionado por `RATE_LIMIT_BACKEND`:
+  - `memory` (padrão em dev/teste): janela deslizante em memória, por instância;
+  - `redis` (padrão no profile `prod`): token bucket do **Bucket4j** persistido no Redis (Lettuce, com CAS e TTL), compartilhando o orçamento entre réplicas.
 - `RequestIdFilter`: reutiliza `X-Request-Id` quando seguro (`[A-Za-z0-9-]{8,64}`) ou gera um UUID; devolve no header, no MDC (logs) e no campo `requestId` dos erros.
 - **Sanitização de logs**: mensagens de log de segurança (rate limit, violação de integridade, exceções não tratadas) não interpolam URI nem IP controlados pelo cliente; registram apenas o `requestId` validado, evitando injeção/forja de linhas de log.
 
@@ -164,7 +166,6 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 
 | Limitação | Risco / contexto | Evolução recomendada |
 |-----------|------------------|----------------------|
-| Rate limit em memória (por instância) | Não é compartilhado entre réplicas | Migrar para Redis + Bucket4j (ou gateway/LB) |
 | JWT HS256 com segredo simétrico | Rotação de chave exige redistribuir o mesmo segredo | RS256/ES256 com JWKS e rotação de chaves |
 | Cookies cross-site (front e API em domínios distintos) | Em dev cross-port `localhost` funciona por ser same-site; domínios distintos exigiriam `SameSite=None; Secure`, CORS restrito e cookies de terceiros | Manter same-origin via proxy reverso (como no compose); a proteção CSRF já usa token double-submit dedicado |
 | Sem MFA para administradores | Conta admin comprometida tem alto impacto | TOTP/WebAuthn para `ADMIN` |

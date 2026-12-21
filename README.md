@@ -259,6 +259,7 @@ As principais estão no `.env.example`:
 | `COOKIE_SECURE` | Flag `Secure` do cookie de refresh (`true` com HTTPS) |
 | `CORS_ALLOWED_ORIGINS` | Origens permitidas, separadas por vírgula (obrigatória em produção; `*` é rejeitado) |
 | `RATE_LIMIT_ENABLED`, `AUTH_RATE_LIMIT` | Rate limit por IP nos endpoints de autenticação (padrão: 20 req/min) |
+| `RATE_LIMIT_BACKEND` | Backend do rate limit: `redis` (Bucket4j distribuído, padrão em prod) ou `memory` |
 | `SEED_ENABLED` | Cria os dados de demonstração (padrão `true` em dev, `false` em prod) |
 | `SWAGGER_ENABLED` | Expõe Swagger/OpenAPI no profile `prod` (padrão `false`) |
 | `WEB_PORT` | Porta pública do frontend no compose (padrão `8080`) |
@@ -364,7 +365,7 @@ Os workflows ficam em `.github/workflows/`:
 - `security.yml`: CodeQL (Java e TypeScript), Trivy no repositório e nas imagens, Gitleaks para procurar segredos no histórico e dependency review em pull requests.
 - `dependabot.yml`: atualizações semanais de Maven, npm, GitHub Actions, imagens Docker e arquivos Compose.
 
-Além disso, a aplicação aplica rate limit nos endpoints de autenticação, valida CORS por allowlist, protege mutações com CSRF double-submit (`XSRF-TOKEN` + `X-XSRF-TOKEN`), envia headers de segurança (CSP, HSTS, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), usa BCrypt com custo 12, valida os DTOs de entrada, evita dados controlados pelo cliente em logs de segurança e devolve erros padronizados com um `requestId` para correlação de logs. O detalhamento está em [`docs/SECURITY.md`](docs/SECURITY.md).
+Além disso, a aplicação aplica rate limit nos endpoints de autenticação (em memória em dev ou **distribuído via Redis/Bucket4j** em produção), valida CORS por allowlist, protege mutações com CSRF double-submit (`XSRF-TOKEN` + `X-XSRF-TOKEN`), envia headers de segurança (CSP, HSTS, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), usa BCrypt com custo 12, valida os DTOs de entrada, evita dados controlados pelo cliente em logs de segurança e devolve erros padronizados com um `requestId` para correlação de logs. O detalhamento está em [`docs/SECURITY.md`](docs/SECURITY.md).
 
 ## Licença
 
