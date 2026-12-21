@@ -17,7 +17,7 @@ Decisões relevantes de arquitetura e segurança, registradas de forma curta e r
 
 **Decisão:** autenticação stateless baseada em dois artefatos com propósitos distintos:
 
-- **Access token JWT** assinado (HS256, hoje), de validade curta (15 min), entregue no corpo da resposta e mantido apenas em memória no frontend;
+- **Access token JWT** assinado (RS256 com JWKS), de validade curta (15 min), entregue no corpo da resposta e mantido apenas em memória no frontend;
 - **Refresh token opaco** de 256 bits, entregue em cookie `HttpOnly`/`SameSite=Strict` restrito a `/api/v1/auth`, com apenas o hash SHA-256 persistido no banco.
 
 **Consequências:** sessões sem estado no servidor e facilidade de escalar; em contrapartida, a revogação imediata de um access token roubado não é possível — o risco é mitigado pela validade curta e pela rotação com detecção de reuso (ADR-002).

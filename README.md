@@ -25,7 +25,7 @@ O projeto foi construído como portfólio backend/full-stack, com atenção espe
 | Item | O que é usado |
 |------|---------------|
 | Linguagem / framework | Java 21, Spring Boot 4.2 (Web MVC, Validation, Cache, Actuator) |
-| Segurança | Spring Security 7, JWT de acesso com jjwt 0.13, refresh tokens opacos, BCrypt |
+| Segurança | Spring Security 7, JWT de acesso RS256 com JWKS (jjwt 0.13), refresh tokens opacos, BCrypt |
 | Persistência | Spring Data JPA / Hibernate 7, PostgreSQL 17, Flyway (migrations) |
 | Cache | Spring Cache + Redis 7 (Lettuce) |
 | Documentação da API | SpringDoc OpenAPI 3 / Swagger UI |
@@ -81,6 +81,8 @@ O login gera duas credenciais com propósitos diferentes:
 
 1. Um **access token JWT**, com validade de 15 minutos, devolvido no corpo da resposta. O frontend o mantém apenas em memória, nunca em `localStorage`.
 2. Um **refresh token opaco** de 256 bits, enviado em um cookie `HttpOnly`, `SameSite=Strict` e restrito ao caminho `/api/v1/auth`. No banco fica apenas o hash SHA-256 desse token.
+
+O access token é assinado com **RS256** (chave privada RSA, com `kid` no header para rotação de chaves); a chave pública é exposta em `/.well-known/jwks.json` para consumidores externos.
 
 Quando o access token expira ou a página é recarregada, o frontend chama `POST /api/v1/auth/refresh` (o cookie vai junto) e recebe um novo access token. Cada refresh invalida o token anterior e emite outro. Se um token já usado for apresentado de novo, o servidor entende que houve vazamento e revoga todas as sessões daquele usuário. O logout (`POST /api/v1/auth/logout`) revoga o token no servidor e apaga o cookie.
 
@@ -171,7 +173,7 @@ Pré-requisito: Docker com Compose v2. A partir da raiz do repositório:
 cp .env.example .env    # no PowerShell: Copy-Item .env.example .env
 ```
 
-Abra o `.env` e troque as senhas e o `JWT_SECRET` por valores próprios. Para gerar um segredo forte: `openssl rand -base64 48`. Depois:
+Abra o `.env` e troque as senhas e o `JWT_PRIVATE_KEY` por valores próprios. Para gerar a chave RSA (PKCS#8, em Base64): `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -outform DER | base64 -w0`. Depois:
 
 ```bash
 docker compose up --build
@@ -254,7 +256,7 @@ As principais estão no `.env.example`:
 |----------|----------------|
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Credenciais do banco usadas pelo compose |
 | `REDIS_PASSWORD` | Senha do Redis |
-| `JWT_SECRET` | Chave HMAC dos access tokens (mínimo 32 bytes, obrigatória em produção) |
+| `JWT_PRIVATE_KEY` | Chave privada RSA (PKCS#8, Base64 ou PEM) usada para assinar os access tokens com RS256 (obrigatória em produção) |
 | `JWT_EXPIRATION_MS` | Validade do access token (padrão 15 min) |
 | `JWT_REFRESH_EXPIRATION_MS` | Validade do refresh token (padrão 7 dias) |
 | `COOKIE_SECURE` | Flag `Secure` do cookie de refresh (`true` com HTTPS) |
@@ -276,6 +278,7 @@ Legenda: público, autenticado (Bearer) ou admin.
 | `POST` | `/api/v1/auth/login` | público | Autentica e inicia a sessão |
 | `POST` | `/api/v1/auth/refresh` | cookie | Gera novo access token e rotaciona o refresh token |
 | `POST` | `/api/v1/auth/logout` | cookie | Revoga a sessão e limpa o cookie |
+| `GET` | `/.well-known/jwks.json` | público | Chaves públicas RS256 (JWKS) para validação externa |
 | `GET` | `/api/v1/categories`, `/api/v1/categories/{id}` | público | Consulta categorias |
 | `POST/PUT/DELETE` | `/api/v1/categories/**` | admin | Gerencia categorias |
 | `GET` | `/api/v1/products` | público | Busca paginada (`name`, `categoryId`, `page`, `size`, `sort`) |

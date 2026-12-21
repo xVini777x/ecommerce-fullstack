@@ -175,7 +175,10 @@ Criadas automaticamente no primeiro start (controlado por `SEED_ENABLED`):
 | `REDIS_PORT` | `6379` | Porta do Redis |
 | `CACHE_TYPE` | `redis` | Provedor de cache (`redis` ou `simple`) |
 | `REDIS_PASSWORD` | vazio | Senha do Redis (usada no profile `prod`) |
-| `JWT_SECRET` | valor de dev | Segredo HMAC (mínimo 32 bytes; **obrigatório** no profile `prod`) |
+| `JWT_PRIVATE_KEY` | vazio (chave efêmera em dev) | Chave privada RSA (PKCS#8, Base64 ou PEM); **obrigatória** no profile `prod` |
+| `JWT_KEY_ID` | `signing-key` | `kid` da chave ativa (header do JWT) |
+| `JWT_PREVIOUS_PRIVATE_KEY` | vazio | Chave anterior (opcional) para rotação de chaves |
+| `JWT_PREVIOUS_KEY_ID` | `signing-key-previous` | `kid` da chave anterior |
 | `JWT_EXPIRATION_MS` | `900000` | Validade do access token em ms (15 min) |
 | `JWT_REFRESH_EXPIRATION_MS` | `604800000` | Validade do refresh token em ms (7 dias) |
 | `JWT_ISSUER` | `ecommerce-api` | Issuer validado nos JWTs |
@@ -187,7 +190,7 @@ Criadas automaticamente no primeiro start (controlado por `SEED_ENABLED`):
 | `SEED_ENABLED` | `true` (dev) / `false` (prod) | Habilita o seed de usuários |
 | `SWAGGER_ENABLED` | `false` (prod) | Habilita Swagger UI / OpenAPI em produção |
 
-> O profile `prod` (`SPRING_PROFILES_ACTIVE=prod`) exige `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`, `JWT_SECRET` e `CORS_ALLOWED_ORIGINS`; sem eles a aplicação **não inicia**.
+> O profile `prod` (`SPRING_PROFILES_ACTIVE=prod`) exige `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`, `JWT_PRIVATE_KEY` e `CORS_ALLOWED_ORIGINS`; sem eles a aplicação **não inicia**.
 
 ---
 

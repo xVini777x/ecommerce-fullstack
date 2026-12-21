@@ -51,7 +51,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
 ```
 
-O `.env` continua sendo necessário: `POSTGRES_PASSWORD`, `REDIS_PASSWORD` e `JWT_SECRET` são obrigatórios (veja [`.env.example`](../.env.example)).
+O `.env` continua sendo necessário: `POSTGRES_PASSWORD`, `REDIS_PASSWORD` e `JWT_PRIVATE_KEY` são obrigatórios (veja [`.env.example`](../.env.example)).
 
 Pacotes do GHCR nascem **privados**. Para consumir as imagens em outro host, faça login com um token com escopo `read:packages`:
 

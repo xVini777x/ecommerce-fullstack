@@ -53,8 +53,8 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 
 #### Autenticação e sessão
 
-- **Access token JWT** assinado com HMAC-SHA256 (`jjwt 0.13`), com `iss`, `jti`, `sub`, `roles`, `iat` e `exp`. Validade padrão de **15 minutos** (`JWT_EXPIRATION_MS`). A validação verifica assinatura, issuer e expiração.
-- **Segredo mínimo obrigatório**: `JwtProperties` rejeita segredos com menos de 32 bytes no startup.
+- **Access token JWT** assinado com **RS256** (RSA, `jjwt 0.13`), com `iss`, `jti`, `sub`, `roles`, `iat`, `exp` e `kid` no header. Validade padrão de **15 minutos** (`JWT_EXPIRATION_MS`). A validação verifica a assinatura (pela chave pública indicada pelo `kid`), o issuer e a expiração.
+- **JWKS e rotação de chaves**: as chaves públicas (ativa e anterior, durante a rotação) são expostas em `/.well-known/jwks.json`. A chave privada ativa vem de `JWT_PRIVATE_KEY` (PKCS#8, Base64 ou PEM); a anterior, opcional, de `JWT_PREVIOUS_PRIVATE_KEY` — tokens por ela assinados seguem válidos até expirarem. Em dev/teste, sem chave configurada, uma chave efêmera é gerada no startup.
 - **Refresh token opaco**: 256 bits de aleatoriedade criptográfica (`SecureRandom`), armazenado no banco **apenas como hash SHA-256** (`refresh_tokens`, migration `V3__refresh_tokens.sql`). O valor bruto existe somente no cookie do cliente.
 - **Rotação e detecção de reuso**: `POST /api/v1/auth/refresh` revoga o token apresentado e emite um novo par. Se um token já revogado for apresentado novamente, todos os tokens ativos do usuário são revogados (possível roubo de token).
 - **Logout**: `POST /api/v1/auth/logout` revoga o refresh token no servidor e limpa o cookie (`Max-Age=0`).
@@ -100,7 +100,7 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 - **Logs estruturados**: no profile `prod`, `logback-spring.xml` + `logstash-logback-encoder` emitem logs em JSON (um objeto por linha) com `@timestamp`, `level`, `logger`, `message` e o `requestId` do MDC — o mesmo valor devolvido no header `X-Request-Id` e nos erros, permitindo correlacionar logs e respostas.
 - **Scraping opt-in**: `/actuator/prometheus` é `ADMIN` por padrão; só é exposto sem autenticação quando `METRICS_SCRAPE_ENABLED=true`, usado exclusivamente no compose de observabilidade (a API não tem porta publicada e o Nginx bloqueia `/actuator/` externamente).
 - `MetricsEventListener`: contadores Micrometer para pedidos criados, pagamentos processados, mudanças de status e tentativas de autenticação (sucesso/falha).
-- Profile `prod` (`application-prod.yml`): exige `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`, `JWT_SECRET` e `CORS_ALLOWED_ORIGINS` por variável de ambiente (sem defaults inseguros); `COOKIE_SECURE=true` por padrão; Swagger e seed desabilitados por padrão.
+- Profile `prod` (`application-prod.yml`): exige `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`, `JWT_PRIVATE_KEY` e `CORS_ALLOWED_ORIGINS` por variável de ambiente (sem defaults inseguros); `COOKIE_SECURE=true` por padrão; Swagger e seed desabilitados por padrão.
 - Flyway gerencia o schema; Hibernate apenas valida (`ddl-auto: validate`).
 
 ### 2.2 Frontend (`frontend`)
@@ -128,7 +128,7 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 - `docker-compose.observability.yml`: override que adiciona Prometheus e Grafana (com datasource e dashboard provisionados) e ativa `METRICS_SCRAPE_ENABLED=true` na API, expondo as métricas apenas na rede interna.
 - `frontend/nginx.conf`: headers de segurança (CSP com `frame-ancestors 'none'`, HSTS, `X-Frame-Options`, `Permissions-Policy`, `COOP`, `CORP`), `server_tokens off`, `client_max_body_size 1m`, bloqueio de `/actuator/` com 404, fallback de SPA e proxy `/api/` com `X-Forwarded-For` sobrescrito.
 - Imagens executam como **non-root** (`spring` no backend; `USER 101:101` explícito no frontend). O build aplica patches de SO (`apt-get upgrade` na base `eclipse-temurin:21-jre-noble` e `apk upgrade --no-cache` na `nginx-unprivileged:1.31-alpine`) para reduzir CVEs de pacotes do sistema apontadas pelo Trivy.
-- `.env.example` documenta todas as variáveis; `.env` está no `.gitignore`; compose falha com mensagem clara se `POSTGRES_PASSWORD`, `REDIS_PASSWORD` ou `JWT_SECRET` não forem definidos.
+- `.env.example` documenta todas as variáveis; `.env` está no `.gitignore`; compose falha com mensagem clara se `POSTGRES_PASSWORD`, `REDIS_PASSWORD` ou `JWT_PRIVATE_KEY` não forem definidos.
 - Nenhum segredo real é versionado; placeholders de desenvolvimento/teste estão isolados no `.gitleaks.toml`.
 
 ### 2.4 CI/CD e cadeia de suprimentos
@@ -151,7 +151,7 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 | Categoria | Como o projeto endereça |
 |-----------|--------------------------|
 | **A01 Broken Access Control** | RBAC no `SecurityFilterChain` + `@PreAuthorize`; verificação de propriedade em pedidos; Actuator restrito; CORS allowlist; CSRF double-submit em todos os métodos não seguros; 401/403 em JSON; testes de integração de autorização |
-| **A02 Cryptographic Failures** | BCrypt custo 12; refresh tokens opacos de 256 bits armazenados como hash SHA-256; segredo JWT mínimo de 32 bytes; cookie `Secure` em produção; HSTS; segredos fora do repositório |
+| **A02 Cryptographic Failures** | BCrypt custo 12; refresh tokens opacos de 256 bits armazenados como hash SHA-256; access tokens RS256 com chave privada RSA fora do repositório e JWKS para validação; cookie `Secure` em produção; HSTS; segredos fora do repositório |
 | **A03 Injection** | Spring Data JPA parametrizado; validação de entrada; ordenação validada (400); sem construção dinâmica de SQL/JPQL; CSP restritiva no frontend |
 | **A04 Insecure Design** | Access token curto + refresh com rotação/reuso; limites de payload/paginação; rate limit no login; mensagens genéricas; profile `prod` fail-fast |
 | **A05 Security Misconfiguration** | Headers de segurança, CORS allowlist, Swagger/seed desligados em prod, actuator com `show-details: never`, `server_tokens off`, containers non-root, `.env` ignorado |
@@ -167,7 +167,6 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 
 | Limitação | Risco / contexto | Evolução recomendada |
 |-----------|------------------|----------------------|
-| JWT HS256 com segredo simétrico | Rotação de chave exige redistribuir o mesmo segredo | RS256/ES256 com JWKS e rotação de chaves |
 | Cookies cross-site (front e API em domínios distintos) | Em dev cross-port `localhost` funciona por ser same-site; domínios distintos exigiriam `SameSite=None; Secure`, CORS restrito e cookies de terceiros | Manter same-origin via proxy reverso (como no compose); a proteção CSRF já usa token double-submit dedicado |
 | Sem MFA para administradores | Conta admin comprometida tem alto impacto | TOTP/WebAuthn para `ADMIN` |
 | Sem trilha de auditoria persistente | Logs de segurança ficam apenas no stdout | Audit log estruturado (JSON) + retenção/SIEM |
