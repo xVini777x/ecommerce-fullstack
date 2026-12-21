@@ -2,6 +2,8 @@ package com.portfolio.ecommerce.security.filter;
 
 import com.portfolio.ecommerce.common.dto.ApiError;
 import com.portfolio.ecommerce.config.SecurityProperties;
+import com.portfolio.ecommerce.security.ratelimit.RateLimitDecision;
+import com.portfolio.ecommerce.security.ratelimit.RateLimiter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,35 +23,31 @@ import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Sliding-window rate limiter for authentication endpoints (login, register,
- * refresh, logout) keyed by client IP. Mitigates credential stuffing and
- * brute-force attacks. In-memory and per-instance by design for this portfolio
- * project; in a multi-instance deployment swap the store for Redis/Bucket4j.
+ * Rate limiter para endpoints de autenticação (login, cadastro, refresh,
+ * logout) indexado pelo IP do cliente. Mitiga credential stuffing e força
+ * bruta. O algoritmo é delegado a um {@link RateLimiter}, que pode ser em
+ * memória (instância única) ou distribuído via Redis/Bucket4j.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 2)
 public class AuthRateLimitFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(AuthRateLimitFilter.class);
-    private static final long WINDOW_MS = 60_000L;
-    private static final int MAX_TRACKED_CLIENTS = 10_000;
+    private static final String CSRF_BOOTSTRAP_PATH = "/api/v1/auth/csrf";
 
     private final SecurityProperties securityProperties;
     private final ObjectMapper objectMapper;
-    private final ConcurrentHashMap<String, Deque<Long>> requestTimestamps = new ConcurrentHashMap<>();
+    private final RateLimiter rateLimiter;
 
-    public AuthRateLimitFilter(SecurityProperties securityProperties, ObjectMapper objectMapper) {
+    public AuthRateLimitFilter(
+            SecurityProperties securityProperties, ObjectMapper objectMapper, RateLimiter rateLimiter) {
         this.securityProperties = securityProperties;
         this.objectMapper = objectMapper;
+        this.rateLimiter = rateLimiter;
     }
-
-    private static final String CSRF_BOOTSTRAP_PATH = "/api/v1/auth/csrf";
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -64,33 +62,19 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
-        long now = System.currentTimeMillis();
-        int limit = securityProperties.authRateLimit();
         String clientKey = resolveClientKey(request);
-
-        Deque<Long> timestamps = requestTimestamps.computeIfAbsent(clientKey, key -> new ArrayDeque<>());
-        long retryAfterSeconds;
-        synchronized (timestamps) {
-            while (!timestamps.isEmpty() && timestamps.peekFirst() <= now - WINDOW_MS) {
-                timestamps.pollFirst();
-            }
-            if (timestamps.size() < limit) {
-                timestamps.addLast(now);
-                if (requestTimestamps.size() > MAX_TRACKED_CLIENTS) {
-                    purgeStaleEntries(now - WINDOW_MS);
-                }
-                filterChain.doFilter(request, response);
-                return;
-            }
-            long oldest = timestamps.peekFirst();
-            retryAfterSeconds = Math.max(1L, ((oldest + WINDOW_MS - now) + 999L) / 1000L);
+        RateLimitDecision decision = rateLimiter.tryConsume(clientKey);
+        if (decision.allowed()) {
+            filterChain.doFilter(request, response);
+            return;
         }
 
-        // Log only server-validated correlation data; request paths and client
-        // addresses are user-controlled and must never reach the log sink.
+        // Registra apenas dados de correlação validados pelo servidor; caminhos
+        // e endereços do cliente são controlados pelo usuário e não devem chegar
+        // ao sink de logs.
         log.warn("Rate limit exceeded for auth endpoint (requestId={})", MDC.get(RequestIdFilter.MDC_KEY));
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-        response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(retryAfterSeconds));
+        response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(decision.retryAfterSeconds()));
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
 
@@ -117,15 +101,5 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             }
         }
         return request.getRemoteAddr();
-    }
-
-    private void purgeStaleEntries(long cutoff) {
-        requestTimestamps.entrySet().removeIf(entry -> {
-            Deque<Long> values = entry.getValue();
-            synchronized (values) {
-                Long last = values.peekLast();
-                return last == null || last <= cutoff;
-            }
-        });
     }
 }

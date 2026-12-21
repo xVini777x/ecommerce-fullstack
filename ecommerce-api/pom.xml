@@ -23,6 +23,7 @@
 		<springdoc.version>3.3.0</springdoc.version>
 		<jacoco.version>0.8.16</jacoco.version>
 		<logstash-encoder.version>8.1</logstash-encoder.version>
+		<bucket4j.version>8.10.1</bucket4j.version>
 	</properties>
 
 	<dependencies>
@@ -47,6 +48,24 @@
 			<groupId>net.logstash.logback</groupId>
 			<artifactId>logstash-logback-encoder</artifactId>
 			<version>${logstash-encoder.version}</version>
+		</dependency>
+
+		<!-- ==================== RATE LIMITING (DISTRIBUTED) ==================== -->
+		<dependency>
+			<groupId>com.bucket4j</groupId>
+			<artifactId>bucket4j-redis</artifactId>
+			<version>${bucket4j.version}</version>
+			<exclusions>
+				<!-- Só o backend Lettuce é usado; descarta os demais clientes Redis. -->
+				<exclusion>
+					<groupId>org.redisson</groupId>
+					<artifactId>redisson</artifactId>
+				</exclusion>
+				<exclusion>
+					<groupId>redis.clients</groupId>
+					<artifactId>jedis</artifactId>
+				</exclusion>
+			</exclusions>
 		</dependency>
 
 		<!-- ==================== PERSISTENCE ==================== -->

@@ -59,6 +59,8 @@ app:
     auth-rate-limit: ${AUTH_RATE_LIMIT:20}
     # Only enable behind a trusted reverse proxy that overwrites X-Forwarded-For
     trust-forwarded-for: ${TRUST_FORWARDED_FOR:false}
+    # Backend do rate limit: "memory" (instância única) ou "redis" (distribuído via Bucket4j).
+    rate-limit-backend: ${RATE_LIMIT_BACKEND:memory}
     # Expose /actuator/prometheus without authentication for scraping
     # (only meaningful when the API is reachable exclusively on an internal network).
     metrics-scrape-enabled: ${METRICS_SCRAPE_ENABLED:false}
