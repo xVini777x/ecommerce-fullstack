@@ -138,7 +138,8 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
   - **CodeQL** com queries `security-extended` para `java-kotlin` (build manual) e `javascript-typescript`;
   - **Trivy** para filesystem/misconfig/segredos e para as imagens da API e do frontend, com SARIF enviado ao GitHub Code Scanning;
   - **Gitleaks** para detecção de segredos no histórico;
-  - **dependency-review-action** em pull requests, falhando em vulnerabilidades `high` ou superiores.
+  - **dependency-review-action** em pull requests, falhando em vulnerabilidades `high` ou superiores;
+  - **DAST (OWASP ZAP baseline)**: sobe a stack via Docker Compose e roda o `zap-baseline.py` contra o Nginx (config em `zap/zap.conf`), publicando relatórios HTML/Markdown/JSON como artefato; roda em push no `main`, no agendamento semanal e manualmente (não em PRs).
 - `.github/workflows/release.yml`: publica as imagens no GHCR com tags imutáveis (`sha-<commit>`, `X.Y.Z`) e móveis (`edge`, `latest`), anexa **SBOM SPDX** (artefato + attestation), **provenance SLSA** (`mode=max`) e assina cada imagem com **cosign (keyless)**, executa um **smoke test** subindo a stack com as imagens publicadas e oferece deploy manual via SSH, restrito ao environment `production` e à variável `DEPLOY_ENABLED`. O processo e o rollback estão em [`docs/DEPLOY.md`](DEPLOY.md).
 - Workflows com `permissions` mínimas e `concurrency` no CI e no release.
 - **Dependabot** semanal para Maven, npm, GitHub Actions, imagens Docker e arquivos Compose, com agrupamento de minor/patch.
@@ -174,7 +175,6 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 | Seed com credenciais de demonstração | Habilitado no compose local | Já desabilitado por padrão em `prod`; remover em deploy real |
 | CSP usa `'unsafe-inline'` para estilos | Necessário para Angular Material/Tailwind em runtime | Migrar para nonces/hashes se viável |
 | Sem TLS no compose | Esperado em ambiente local | Terminar TLS em proxy/load balancer e manter `COOKIE_SECURE=true` + HSTS |
-| DAST (OWASP ZAP) ausente | Jornadas críticas já são cobertas por Playwright E2E na CI, mas não há varredura dinâmica de segurança | Adicionar OWASP ZAP baseline no CI sobre a stack do compose |
 
 ---
 

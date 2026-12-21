@@ -153,6 +153,7 @@ sequenceDiagram
 ├── docker-compose.prod.yml   # override que usa as imagens publicadas no GHCR
 ├── docker-compose.observability.yml  # override Prometheus + Grafana
 ├── observability/            # config do Prometheus e provisioning do Grafana
+├── zap/zap.conf              # configuração do OWASP ZAP (DAST no CI)
 ├── .env.example              # modelo de variáveis de ambiente
 ├── LICENSE                   # licença MIT
 └── README.md
@@ -362,7 +363,7 @@ Os workflows ficam em `.github/workflows/`:
 
 - `ci.yml`: roda backend (`./mvnw -B verify` com testes, gate de cobertura JaCoCo e upload dos relatórios), frontend (`npm ci`, build, testes unitários com gate de cobertura e upload do relatório), build das duas imagens Docker e um job **E2E** que sobe a stack completa com Docker Compose, executa o Playwright no Chromium e publica relatórios, traces e logs da stack em caso de falha.
 - `release.yml`: publica as imagens da API e do frontend no GHCR com tags `edge`, `latest`, `X.Y.Z` e `sha-<commit>`, anexa SBOM SPDX e provenance SLSA, assina cada imagem com **cosign (keyless)**, roda um smoke test com as imagens publicadas e oferece um job de deploy manual via SSH (habilitado por `DEPLOY_ENABLED`).
-- `security.yml`: CodeQL (Java e TypeScript), Trivy no repositório e nas imagens, Gitleaks para procurar segredos no histórico e dependency review em pull requests.
+- `security.yml`: CodeQL (Java e TypeScript), Trivy no repositório e nas imagens, Gitleaks para procurar segredos no histórico, dependency review em pull requests e um job **DAST** que sobe a stack e roda o **OWASP ZAP baseline** contra ela.
 - `dependabot.yml`: atualizações semanais de Maven, npm, GitHub Actions, imagens Docker e arquivos Compose.
 
 Além disso, a aplicação aplica rate limit nos endpoints de autenticação (em memória em dev ou **distribuído via Redis/Bucket4j** em produção), valida CORS por allowlist, protege mutações com CSRF double-submit (`XSRF-TOKEN` + `X-XSRF-TOKEN`), envia headers de segurança (CSP, HSTS, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), usa BCrypt com custo 12, valida os DTOs de entrada, evita dados controlados pelo cliente em logs de segurança e devolve erros padronizados com um `requestId` para correlação de logs. O detalhamento está em [`docs/SECURITY.md`](docs/SECURITY.md).
