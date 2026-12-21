@@ -36,3 +36,8 @@ yarn-error.log*
 !.vscode/extensions.json
 .DS_Store
 Thumbs.db
+
+# OWASP ZAP (relatórios gerados pelo scan; zap/zap.conf é versionado)
+zap/report.html
+zap/report.md
+zap/report.json

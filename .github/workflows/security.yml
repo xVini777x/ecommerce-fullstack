@@ -134,6 +134,76 @@ jobs:
           sarif_file: trivy-web.sarif
           category: trivy-image-web
 
+  dast:
+    name: DAST (OWASP ZAP baseline)
+    runs-on: ubuntu-latest
+    # DAST é mais pesado: roda só em push/main, agendado e manual, não em PRs.
+    if: github.event_name != 'pull_request'
+    timeout-minutes: 25
+    env:
+      POSTGRES_DB: ecommerce
+      POSTGRES_USER: ecommerce
+      POSTGRES_PASSWORD: dast-postgres-password
+      REDIS_PASSWORD: dast-redis-password
+      JWT_ISSUER: ecommerce-api
+      COOKIE_SECURE: "false"
+      CORS_ALLOWED_ORIGINS: http://localhost:8080
+      RATE_LIMIT_ENABLED: "false"
+      SEED_ENABLED: "true"
+      SWAGGER_ENABLED: "false"
+      WEB_PORT: "8080"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Generate ephemeral JWT secret
+        run: echo "JWT_SECRET=$(openssl rand -hex 48)" >> "$GITHUB_ENV"
+
+      - name: Start the stack
+        run: docker compose up -d --build
+
+      - name: Wait for the stack to become healthy
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/ >/dev/null \
+              && curl -fsS http://localhost:8080/api/v1/products >/dev/null; then
+              echo "Stack is healthy after ${attempt} attempt(s)."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Stack did not become healthy in time." >&2
+          docker compose logs --no-color >&2 || true
+          exit 1
+
+      - name: Run ZAP baseline scan
+        run: |
+          docker run --rm \
+            --network ecommerce-portfolio_edge \
+            -v "$PWD/zap:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py --autooff -t "http://web:8080/" \
+              -c /zap/wrk/zap.conf \
+              -r /zap/wrk/report.html \
+              -w /zap/wrk/report.md \
+              -J /zap/wrk/report.json \
+              -I -s -l WARN
+
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-baseline-report
+          path: |
+            zap/report.html
+            zap/report.md
+            zap/report.json
+          if-no-files-found: warn
+
+      - name: Tear down the stack
+        if: always()
+        run: docker compose down -v
+
   gitleaks:
     name: Gitleaks (secret scanning)
     runs-on: ubuntu-latest
