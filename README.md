@@ -50,6 +50,31 @@ O projeto foi construído como portfólio backend/full-stack, com atenção espe
 - `docker-compose.yml` na raiz com Nginx servindo o frontend e fazendo proxy para a API.
 - GitHub Actions com CI, análise de segurança e Dependabot.
 
+## Arquitetura
+
+```mermaid
+flowchart LR
+    subgraph Client["Navegador"]
+        SPA["Angular SPA"]
+    end
+
+    subgraph Host["Docker host"]
+        NGINX["Nginx (web)"]
+        API["API Spring Boot"]
+        subgraph Internal["Rede interna"]
+            PG[("PostgreSQL 17")]
+            RD[("Redis 7")]
+        end
+    end
+
+    SPA -->|"HTTPS"| NGINX
+    NGINX -->|"proxy /api/"| API
+    API --> PG
+    API --> RD
+```
+
+O Nginx é o único serviço com porta publicada; ele serve o build do Angular e encaminha `/api/` para a API, que acessa o PostgreSQL e o Redis apenas pela rede interna do Docker.
+
 ## Como funciona a autenticação
 
 O login gera duas credenciais com propósitos diferentes:
@@ -60,6 +85,42 @@ O login gera duas credenciais com propósitos diferentes:
 Quando o access token expira ou a página é recarregada, o frontend chama `POST /api/v1/auth/refresh` (o cookie vai junto) e recebe um novo access token. Cada refresh invalida o token anterior e emite outro. Se um token já usado for apresentado de novo, o servidor entende que houve vazamento e revoga todas as sessões daquele usuário. O logout (`POST /api/v1/auth/logout`) revoga o token no servidor e apaga o cookie.
 
 O código do frontend que implementa esse fluxo está em `frontend/src/app/core/stores/auth.store.ts` e `frontend/src/app/core/interceptors/auth.interceptor.ts`. No backend, a lógica fica em `ecommerce-api/src/main/java/com/portfolio/ecommerce/security/`.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Navegador (SPA)
+    participant N as Nginx
+    participant A as API Spring Boot
+    participant D as PostgreSQL
+
+    Note over B: sessão nova
+    B->>N: GET /api/v1/auth/csrf
+    N->>A: proxy
+    A-->>B: cookie XSRF-TOKEN (legível por JS)
+
+    B->>N: POST /api/v1/auth/login (credenciais + header X-XSRF-TOKEN)
+    N->>A: proxy
+    A->>D: valida senha (BCrypt) e grava refresh (hash SHA-256)
+    A-->>B: access token (corpo) + cookie refresh HttpOnly/SameSite=Strict
+
+    Note over B: access token só em memória
+    B->>N: GET /api/v1/products (Authorization: Bearer)
+    N->>A: proxy
+    A-->>B: 200
+
+    Note over B: access token expira ou a página recarrega
+    B->>N: POST /api/v1/auth/refresh (cookie refresh)
+    N->>A: proxy
+    A->>D: valida hash e rotaciona (revoga o antigo, emite outro)
+    A-->>B: novo access token + novo cookie refresh
+
+    Note over B: logout
+    B->>N: POST /api/v1/auth/logout (X-XSRF-TOKEN + cookie)
+    N->>A: proxy
+    A->>D: revoga o refresh token
+    A-->>B: cookie apagado (Max-Age=0)
+```
 
 ## Estrutura do repositório
 
@@ -86,10 +147,12 @@ O código do frontend que implementa esse fluxo está em `frontend/src/app/core/
 │   └── Dockerfile
 ├── docs/SECURITY.md          # modelo de ameaças, controles e mapeamento OWASP
 ├── docs/DEPLOY.md            # imagens no GHCR, SBOM, deploy e rollback
+├── docs/ADR.md               # registros das decisões de arquitetura (ADRs)
 ├── .github/workflows/        # ci.yml, security.yml e release.yml
 ├── docker-compose.yml        # stack completa (web, api, postgres, redis)
 ├── docker-compose.prod.yml   # override que usa as imagens publicadas no GHCR
 ├── .env.example              # modelo de variáveis de ambiente
+├── LICENSE                   # licença MIT
 └── README.md
 ```
 
@@ -264,7 +327,7 @@ Os testes E2E ficam em `frontend/e2e/` e cobrem cadastro/login/logout, preserva�
 Os workflows ficam em `.github/workflows/`:
 
 - `ci.yml`: roda backend (`./mvnw -B verify` com testes, gate de cobertura JaCoCo e upload dos relatórios), frontend (`npm ci`, build, testes unitários com gate de cobertura e upload do relatório), build das duas imagens Docker e um job **E2E** que sobe a stack completa com Docker Compose, executa o Playwright no Chromium e publica relatórios, traces e logs da stack em caso de falha.
-- `release.yml`: publica as imagens da API e do frontend no GHCR com tags `edge`, `latest`, `X.Y.Z` e `sha-<commit>`, anexa SBOM SPDX e provenance SLSA, roda um smoke test com as imagens publicadas e oferece um job de deploy manual via SSH (habilitado por `DEPLOY_ENABLED`).
+- `release.yml`: publica as imagens da API e do frontend no GHCR com tags `edge`, `latest`, `X.Y.Z` e `sha-<commit>`, anexa SBOM SPDX e provenance SLSA, assina cada imagem com **cosign (keyless)**, roda um smoke test com as imagens publicadas e oferece um job de deploy manual via SSH (habilitado por `DEPLOY_ENABLED`).
 - `security.yml`: CodeQL (Java e TypeScript), Trivy no repositório e nas imagens, Gitleaks para procurar segredos no histórico e dependency review em pull requests.
 - `dependabot.yml`: atualizações semanais de Maven, npm, GitHub Actions, imagens Docker e arquivos Compose.
 
@@ -272,4 +335,6 @@ Além disso, a aplicação aplica rate limit nos endpoints de autenticação, va
 
 ## Licença
 
-MIT.
+MIT — veja o arquivo [LICENSE](LICENSE).
+
+As decisões de arquitetura e segurança mais relevantes estão registradas em [`docs/ADR.md`](docs/ADR.md).
