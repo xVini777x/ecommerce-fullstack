@@ -1,12 +1,13 @@
 name: ecommerce-portfolio
 
-# Override de observabilidade: adiciona Prometheus + Grafana à stack base.
+# Override de observabilidade: adiciona Prometheus + Grafana + Alertmanager à stack base.
 # A API expõe /actuator/prometheus sem autenticação (opt-in via
 # METRICS_SCRAPE_ENABLED=true) e só é alcançável na rede interna do Docker;
 # o Nginx continua bloqueando /actuator/ externamente.
 #
 #   docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d
 #   # Grafana em http://localhost:3000 (usuário/senha padrão: admin/admin)
+#   # Alertmanager em http://localhost:9093
 #
 # Para derrubar tudo:
 #   docker compose -f docker-compose.yml -f docker-compose.observability.yml down -v
@@ -24,7 +25,22 @@ services:
       - "--storage.tsdb.path=/prometheus"
     volumes:
       - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
       - prometheus-data:/prometheus
+    networks:
+      - edge
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.0
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+    ports:
+      - "${ALERTMANAGER_PORT:-9093}:9093"
+    volumes:
+      - ./observability/prometheus/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
     networks:
       - edge
 
@@ -33,6 +49,7 @@ services:
     restart: unless-stopped
     depends_on:
       - prometheus
+      - alertmanager
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
@@ -49,4 +66,5 @@ services:
 
 volumes:
   prometheus-data:
+  alertmanager-data:
   grafana-data:

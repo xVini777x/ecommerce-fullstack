@@ -1,0 +1,50 @@
+# Regras de alerta do Prometheus para a API e-commerce.
+# Os alertas são encaminhados ao Alertmanager (ver prometheus.yml).
+
+groups:
+  - name: ecommerce-api
+    rules:
+      - alert: ApiDown
+        expr: up{job="ecommerce-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "API indisponível"
+          description: "O alvo {{ $labels.instance }} está fora do ar há mais de 1 minuto."
+
+      - alert: HighAuthFailureRate
+        expr: rate(ecommerce_auth_attempts_total{result="failure"}[5m]) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Alta taxa de falhas de autenticação"
+          description: "Taxa de falhas de login em {{ $labels.instance }}: {{ $value | humanize }}/s (possível força bruta ou credential stuffing)."
+
+      - alert: High5xxRate
+        expr: sum by (instance) (rate(http_server_requests_seconds_count{status=~"5.."}[5m])) > 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Taxa elevada de erros 5xx"
+          description: "A API está respondendo com erro 5xx acima de 1 req/s em {{ $labels.instance }}."
+
+      - alert: HighLatency
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Latência p95 elevada"
+          description: "Latência p95 da API acima de 1s (valor atual: {{ $value | humanizeDuration }})."
+
+      - alert: HighHeapUsage
+        expr: jvm_memory_used_bytes{area="heap"} / jvm_memory_max_bytes{area="heap"} > 0.9
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Uso de heap JVM alto"
+          description: "Heap da JVM acima de 90% em {{ $labels.instance }} ({{ $value | humanizePercentage }})."

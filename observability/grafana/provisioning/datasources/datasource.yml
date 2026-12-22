@@ -8,3 +8,13 @@ datasources:
     uid: prometheus
     isDefault: true
     editable: false
+
+  - name: Alertmanager
+    type: alertmanager
+    access: proxy
+    url: http://alertmanager:9093
+    uid: alertmanager
+    isDefault: false
+    editable: false
+    jsonData:
+      implementation: prometheus
