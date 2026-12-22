@@ -149,14 +149,14 @@ sequenceDiagram
 │   ├── playwright.config.ts  # configuração dos testes E2E
 │   ├── nginx.conf            # headers de segurança, proxy /api/, fallback SPA
 │   └── Dockerfile
-├── docs/SECURITY.md          # modelo de ameaças, controles e mapeamento OWASP
+├── docs/SECURITY.md          # modelo de ameaças, controles e mapeamentos OWASP (Top 10 2025, API 2023, ASVS 5.0)
 ├── docs/DEPLOY.md            # imagens no GHCR, SBOM, deploy e rollback
 ├── docs/ADR.md               # registros das decisões de arquitetura (ADRs)
 ├── .github/workflows/        # ci.yml, security.yml e release.yml
 ├── docker-compose.yml        # stack completa (web, api, postgres, redis)
 ├── docker-compose.prod.yml   # override que usa as imagens publicadas no GHCR
 ├── docker-compose.observability.yml  # override Prometheus + Grafana
-├── observability/            # config do Prometheus e provisioning do Grafana
+├── observability/            # config do Prometheus/Alertmanager e provisioning do Grafana
 ├── zap/zap.conf              # configuração do OWASP ZAP (DAST no CI)
 ├── .env.example              # modelo de variáveis de ambiente
 ├── LICENSE                   # licença MIT
@@ -360,7 +360,8 @@ docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d
 O override ativa `METRICS_SCRAPE_ENABLED=true` (o endpoint de métricas fica acessível **apenas na rede interna**; o Nginx continua bloqueando `/actuator/` externamente) e adiciona:
 
 - **Prometheus** raspando `api:8080/actuator/prometheus` a cada 15s;
-- **Grafana** em <http://localhost:3000> (`admin`/`admin`), com datasource e o dashboard *E-commerce API* já provisionados.
+- **Alertmanager** em <http://localhost:9093>, recebendo as regras de alerta do Prometheus (`ApiDown`, `HighAuthFailureRate`, `High5xxRate`, `HighLatency`, `HighHeapUsage`);
+- **Grafana** em <http://localhost:3000> (`admin`/`admin`), com datasources (Prometheus e Alertmanager) e o dashboard *E-commerce API* já provisionados.
 
 Métricas de negócio expostas: `ecommerce_orders_created_total`, `ecommerce_payments_processed_total`, `ecommerce_orders_status_changes_total` (com rótulos `from`/`to`) e `ecommerce_auth_attempts_total` (com rótulo `result`).
 

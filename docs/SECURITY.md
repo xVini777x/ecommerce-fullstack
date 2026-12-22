@@ -2,6 +2,8 @@
 
 Este documento descreve o modelo de ameaças, os controles de segurança implementados de ponta a ponta e as limitações conhecidas do projeto. O objetivo é demonstrar, de forma prática, como decisões de segurança foram aplicadas no backend, no frontend, na infraestrutura e na pipeline de CI.
 
+Ao final, os controles são mapeados contra os padrões OWASP vigentes: **Top 10 (2025)** (web), **API Security Top 10 (2023)** (API) e **ASVS 5.0** (autoavaliação por capítulo).
+
 ---
 
 ## 1. Modelo de ameaças (resumo)
@@ -146,37 +148,94 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 - Workflows com `permissions` mínimas e `concurrency` no CI e no release.
 - **Dependabot** semanal para Maven, npm, GitHub Actions, imagens Docker e arquivos Compose, com agrupamento de minor/patch.
 
----
+### 2.5 Alerting (Prometheus + Alertmanager)
 
-## 3. Mapeamento com OWASP Top 10 (2021)
-
-| Categoria | Como o projeto endereça |
-|-----------|--------------------------|
-| **A01 Broken Access Control** | RBAC no `SecurityFilterChain` + `@PreAuthorize`; verificação de propriedade em pedidos; Actuator restrito; CORS allowlist; CSRF double-submit em todos os métodos não seguros; 401/403 em JSON; testes de integração de autorização |
-| **A02 Cryptographic Failures** | BCrypt custo 12; refresh tokens opacos de 256 bits armazenados como hash SHA-256; access tokens RS256 com chave privada RSA fora do repositório e JWKS para validação; cookie `Secure` em produção; HSTS; segredos fora do repositório |
-| **A03 Injection** | Spring Data JPA parametrizado; validação de entrada; ordenação validada (400); sem construção dinâmica de SQL/JPQL; CSP restritiva no frontend |
-| **A04 Insecure Design** | Access token curto + refresh com rotação/reuso; limites de payload/paginação; rate limit no login; mensagens genéricas; profile `prod` fail-fast |
-| **A05 Security Misconfiguration** | Headers de segurança, CORS allowlist, Swagger/seed desligados em prod, actuator com `show-details: never`, `server_tokens off`, containers non-root, `.env` ignorado |
-| **A06 Vulnerable and Outdated Components** | Dependabot, CodeQL, Trivy (fs e imagens), dependency review, JaCoCo e testes automatizados com gates de cobertura no backend e no frontend |
-| **A07 Identification and Authentication Failures** | Política de senha, BCrypt, mensagens genéricas, rate limiting com `Retry-After`, MFA (TOTP) para `ADMIN`, expiração curta de access token, revogação de refresh no logout e por reuso |
-| **A08 Software and Data Integrity Failures** | Dependabot + dependency review; builds reproduzíveis via Maven Wrapper e `npm ci`; pipeline de CI obrigatória; imagens publicadas com SBOM SPDX, provenance SLSA e tags imutáveis por commit |
-| **A09 Security Logging and Monitoring Failures** | `requestId` validado em logs e respostas; logs de segurança sem dados controlados pelo cliente (anti log injection); métricas de autenticação, pedidos e pagamentos no Prometheus; logs de reuso de refresh token e rate limit excedido |
-| **A10 Server-Side Request Forgery** | Não há requisições outbound controladas por entrada do usuário; pagamento é simulado internamente |
+- **Regras de alerta** (`observability/prometheus/alert_rules.yml`), avaliadas pelo Prometheus e encaminhadas ao Alertmanager:
+  - `ApiDown` (crítico): instância da API sem responder por mais de 1 minuto (`up == 0`);
+  - `HighAuthFailureRate` (atenção): taxa de falhas de login acima do limiar — indicador de força bruta/credential stuffing (`ecommerce_auth_attempts_total{result="failure"}`);
+  - `High5xxRate` (crítico): taxa de respostas 5xx acima do limiar;
+  - `HighLatency` (atenção): latência p95 da API acima de 1s (`http_server_requests_seconds`);
+  - `HighHeapUsage` (atenção): uso de heap da JVM acima de 90%.
+- **Alertmanager** (`observability/prometheus/alertmanager.yml`): agrupamento de alertas por `alertname`/`severity`, `group_wait`/`group_interval`/`repeat_interval`, inibição de avisos quando já há crítico do mesmo tipo e receiver `default` (UI em `http://localhost:9093`). Exemplos prontos (comentados) para **Slack** e **e-mail**.
+- No compose de observabilidade, o Alertmanager sobe junto e o Grafana recebe um datasource adicional apontando para ele.
 
 ---
 
-## 4. Limitações conhecidas e roadmap
+## 3. Mapeamento com OWASP Top 10 (2025)
+
+Em relação à edição 2021, o Top 10 2025 **removeu o SSRF do ranking** (absorvido pelo A01 Broken Access Control) e introduziu **duas categorias novas** — **A03 Software Supply Chain Failures** (expansão do antigo "Vulnerable and Outdated Components") e **A10 Mishandling of Exceptional Conditions** — além de renomear A07 (agora apenas "Authentication Failures") e A09 (agora "Logging & **Alerting**" Failures). O projeto já endereça as categorias novas e está mapeado abaixo.
+
+| Categoria 2025 | Como o projeto endereça |
+|----------------|--------------------------|
+| **A01 Broken Access Control** | RBAC no `SecurityFilterChain` + `@PreAuthorize`; verificação de propriedade em pedidos/carrinho; Actuator restrito a `ADMIN` e bloqueado no Nginx; CORS allowlist; CSRF double-submit em todos os métodos não seguros; 401/403 em JSON; testes de integração de autorização. Inclui o antigo A10 (SSRF): não há chamadas outbound controladas pelo usuário |
+| **A02 Security Misconfiguration** | Headers de segurança (CSP, HSTS, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`); Swagger/seed desligados em prod; actuator `show-details: never`; `server_tokens off`; containers non-root; `.env` ignorado; profile `prod` fail-fast sem segredos; CORS allowlist explícita |
+| **A03 Software Supply Chain Failures** | Dependabot semanal; dependency review em PRs (falha em `high`+); CodeQL; Trivy (filesystem e imagens); Gitleaks no histórico; builds reproduzíveis (Maven Wrapper + `npm ci`); SBOM SPDX; provenance SLSA (`mode=max`); assinatura cosign keyless; tags imutáveis por commit |
+| **A04 Cryptographic Failures** | BCrypt custo 12; refresh tokens opacos de 256 bits armazenados apenas como hash SHA-256; access token RS256 com chave privada fora do repositório + JWKS/rotação de chaves; cookie `Secure` em produção; HSTS; segredos fora do repositório |
+| **A05 Injection** | Spring Data JPA parametrizado (sem SQL/JPQL dinâmico); Bean Validation nos DTOs; ordenação validada (400); CSP restritiva no frontend; sem `bypassSecurityTrust*` |
+| **A06 Insecure Design** | Modelo de ameaças documentado (seção 1); access token curto + refresh com rotação/detecção de reuso; limites de payload/paginação; rate limit no login; mensagens genéricas; fail-fast em `prod` |
+| **A07 Authentication Failures** | Política de senha; BCrypt; mensagens genéricas (sem enumeração); rate limiting com `Retry-After`; MFA (TOTP) para `ADMIN`; expiração curta do access token; revogação no logout e por reuso |
+| **A08 Software or Data Integrity Failures** | CI obrigatória; builds reproduzíveis; imagens publicadas com SBOM SPDX, provenance SLSA e assinatura cosign; dependency review; validações de integridade nos DTOs (Bean Validation) |
+| **A09 Security Logging & Alerting Failures** | `requestId` validado em logs e respostas (correlação); logs JSON estruturados; métricas no Prometheus; logs de segurança sem dados controlados pelo cliente (anti log injection); **regras de alerta no Prometheus + Alertmanager** (instância fora, falhas de autenticação, 5xx, latência, memória) — ver seção 2.5 |
+| **A10 Mishandling of Exceptional Conditions** | `GlobalExceptionHandler` central com `ApiError` padronizado (sem stacktrace); `AuthenticationEntryPoint`/`AccessDeniedHandler` em 401/403 JSON; `server.error.include-*: never`; exceções não tratadas com mensagem genérica e log no servidor |
+
+---
+
+## 4. Mapeamento com OWASP API Security Top 10 (2023)
+
+Como o coração do projeto é uma API REST (`ecommerce-api`), o **OWASP API Security Top 10 (2023)** é o padrão mais aderente ao contexto. Mapeamento:
+
+| API Risk 2023 | Como o projeto endereça |
+|---------------|--------------------------|
+| **API1 Broken Object Level Authorization (BOLA)** | Verificação de propriedade em pedidos/carrinho na camada de serviço; testes de integração que tentam acessar recursos de outro usuário |
+| **API2 Broken Authentication** | RS256 + JWKS/rotação; refresh opaco com rotação/detecção de reuso; MFA (TOTP) para `ADMIN`; rate limit no login; mensagens genéricas; logout com revogação |
+| **API3 Broken Object Property Level Authorization** | DTOs de entrada/saída explícitos (sem exposição de campos extras e sem mass assignment); Bean Validation por campo; respostas nunca incluem senha/hash |
+| **API4 Unrestricted Resource Consumption** | Rate limit no login (Bucket4j via Redis ou em memória); `max-page-size: 100`; limites `@Size`/`@Max`; `client_max_body_size 1m`; máximo de itens no carrinho |
+| **API5 Broken Function Level Authorization (BFLA)** | RBAC no `SecurityFilterChain` + `@PreAuthorize` + `@EnableMethodSecurity`; CRUD admin e mudança de status restritos a `ADMIN`; testes de RBAC |
+| **API6 Unrestricted Access to Sensitive Business Flows** | Fluxos sensíveis (checkout/pagamento) exigem autenticação + CSRF; rate limit em `/api/v1/auth/**`; (roadmap: rate limit/anti-bot em fluxos de negócio como checkout) |
+| **API7 Server Side Request Forgery** | Não há requisições outbound controladas por entrada do usuário; pagamento é simulado internamente |
+| **API8 Security Misconfiguration** | Headers de segurança, CORS allowlist, Swagger/seed desligados, actuator restrito, containers non-root, segredos fora do repositório, `server_tokens off` |
+| **API9 Improper Inventory Management** | OpenAPI/Swagger documenta a API; versionamento `/api/v1`; Swagger e seed desligados por padrão em prod; inventário de hosts/portas definido no Compose |
+| **API10 Unsafe Consumption of APIs** | Não há consumo de APIs de terceiros (N/A hoje); se adicionado, validar/limitar respostas externas (ver ASVS V1.3.6 — SSRF) |
+
+---
+
+## 5. Autoavaliação ASVS 5.0 (resumo)
+
+O **OWASP ASVS 5.0.0** (maio/2025) reorganizou os requisitos em 14 capítulos funcionais. O projeto adota uma postura equivalente ao **Nível 1** (controles oportunistas/essenciais) e parte do **Nível 2** (defesa em profundidade). A tabela resume a evidência por capítulo; para auditoria formal, recomenda-se rastrear o checklist completo (CSV) com os IDs `v5.0.0-<capítulo>.<seção>.<requisito>`.
+
+| Capítulo ASVS 5.0 | Situação no projeto |
+|-------------------|----------------------|
+| **V1 Encoding and Sanitization** | Queries parametrizadas (V1.2.4); saída encodada pelo Angular (interpolação segura); sem `eval`/SpEL com input (V1.3.2); sem chamadas outbound → SSRF N/A (V1.3.6) |
+| **V2 Validation and Business Logic** | Bean Validation nos DTOs na camada de serviço (V2.2.2); limites de negócio documentados (carrinho, paginação, estoque) |
+| **V3 Web Frontend Security** | HSTS (V3.4.1), CORS allowlist (V3.4.2), CSP com `object-src 'none'`/`base-uri` (V3.4.3), `nosniff` (V3.4.4), `Referrer-Policy` (V3.4.5), `frame-ancestors 'none'` (V3.4.6); cookies `Secure`/`HttpOnly`/`SameSite` (V3.3); CSRF double-submit (V3.5.1); COOP/CORP no Nginx |
+| **V4 API and Web Service** | `Content-Type` correto nas respostas JSON (V4.1.1); `X-Forwarded-For` confiável apenas atrás do Nginx (V4.1.3) |
+| **V5 File Handling** | Sem upload de arquivos (N/A no momento); limite de corpo via `client_max_body_size 1m` |
+| **V6 Authentication** | Senha mínima de 8 caracteres (V6.2.1); BCrypt 12; sem "secret questions" (V6.4.2); anti-automação/rate limit (V6.1.1, V6.3.1); MFA TOTP (V6.3.3, V6.5); sem enumeração de usuários (V6.3.8 — parcial) |
+| **V7 Session Management** | Access token de 15 min + refresh de 7 dias (V7.3.2); novo token no login (V7.2.4); revogação no logout (V7.4.1); revogação total por reuso/roubo (V7.4.2 — parcial) |
+| **V8 Authorization** | RBAC em função e em dados (V8.1.1); verificação de propriedade em recursos (V8.1.2 — parcial) |
+| **V9 Self-contained Tokens** | JWT validado por assinatura (V9.1.1); allowlist de algoritmos RS256, sem `none` (V9.1.2); `kid` resolvido via JWKS confiável, sem `jku`/`x5u` (V9.1.3); validação de `exp`/`iss` (V9.2.1) |
+| **V10 OAuth and OIDC** | N/A — autenticação própria (JWT + refresh opaco), sem OAuth/OIDC |
+| **V11 Cryptography** | BCrypt custo 12; RS256 RSA 2048+ com chave fora do repositório; comparações em tempo constante (TOTP, CSRF, senha) |
+| **V12 Secure Communication** | TLS terminado no proxy/load balancer (V12.2); HSTS (V12.1.1 — parcial) |
+| **V13 Configuration** | Profile `prod` fail-fast sem segredos; Swagger/seed desligados; actuator restrito; `.env` fora do Git; containers non-root |
+| **V14 Data Protection** | Senhas apenas como hash BCrypt; refresh token apenas como hash SHA-256; sem dados sensíveis em URL/query (V14.2.1); health sem detalhes |
+
+---
+
+## 6. Limitações conhecidas e roadmap
 
 | Limitação | Risco / contexto | Evolução recomendada |
 |-----------|------------------|----------------------|
 | Cookies cross-site (front e API em domínios distintos) | Em dev cross-port `localhost` funciona por ser same-site; domínios distintos exigiriam `SameSite=None; Secure`, CORS restrito e cookies de terceiros | Manter same-origin via proxy reverso (como no compose); a proteção CSRF já usa token double-submit dedicado |
 | Sem bloqueio de conta por tentativas | Rate limit mitiga, mas não bloqueia usuário específico | Lockout progressivo ou CAPTCHA após N falhas |
+| Alertas sem canal de notificação externo | Alertmanager usa receiver `default` (apenas UI em `:9093`) | Conectar Slack/e-mail via webhook e definir `route.receiver` |
+| Rate limit só em `/api/v1/auth/**` | Fluxos de negócio (checkout, catálogo) sem anti-bot dedicado | Estender o rate limit/anti-automação a fluxos sensíveis (ASVS V2.4) |
 | Seed com credenciais de demonstração | Habilitado no compose local | Já desabilitado por padrão em `prod`; remover em deploy real |
 | CSP usa `'unsafe-inline'` para estilos | Necessário para Angular Material/Tailwind em runtime | Migrar para nonces/hashes se viável |
 | Sem TLS no compose | Esperado em ambiente local | Terminar TLS em proxy/load balancer e manter `COOKIE_SECURE=true` + HSTS |
 
 ---
 
-## 5. Como reportar uma vulnerabilidade
+## 7. Como reportar uma vulnerabilidade
 
 Este é um projeto de portfólio/estudo. Caso identifique uma falha, abra uma issue privada ou entre em contato diretamente com o mantenedor antes de qualquer divulgação pública.

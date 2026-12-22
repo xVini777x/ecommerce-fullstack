@@ -4,7 +4,7 @@ API REST de e-commerce desenvolvida com **Java 21** e **Spring Boot 4**, pensada
 
 O projeto é um **monólito modular** com arquitetura em camadas, segurança com access token JWT de curta duração + refresh token rotativo em cookie `HttpOnly`, rate limiting no login, persistência com PostgreSQL + Flyway, cache com Redis, documentação interativa com Swagger/OpenAPI, métricas no Prometheus, testes unitários e de integração (H2 e Testcontainers), Docker multi-stage e pipelines de CI e segurança no GitHub Actions.
 
-> 🔐 Modelo de ameaças, controles detalhados e mapeamento OWASP: [`../docs/SECURITY.md`](../docs/SECURITY.md)
+> 🔐 Modelo de ameaças, controles detalhados e mapeamentos OWASP (Top 10 2025, API Security Top 10 2023 e ASVS 5.0): [`../docs/SECURITY.md`](../docs/SECURITY.md)
 
 ---
 
