@@ -182,6 +182,8 @@ jobs:
 
       - name: Run ZAP baseline scan
         run: |
+          # O contêiner do ZAP roda com UID próprio (1000); o checkout do runner pode ter outro UID.
+          chmod 777 zap
           docker run --rm \
             --network ecommerce-portfolio_edge \
             -v "$PWD/zap:/zap/wrk:rw" \
