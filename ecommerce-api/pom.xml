@@ -22,7 +22,7 @@
 		<jjwt.version>0.13.0</jjwt.version>
 		<springdoc.version>3.3.0</springdoc.version>
 		<jacoco.version>0.8.16</jacoco.version>
-		<logstash-encoder.version>8.1</logstash-encoder.version>
+		<logstash-encoder.version>9.0</logstash-encoder.version>
 		<bucket4j.version>8.10.1</bucket4j.version>
 	</properties>
 
