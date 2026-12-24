@@ -13,6 +13,11 @@ services:
   api:
     image: ${IMAGE_PREFIX:-ghcr.io/xvini777x/ecommerce-fullstack}/api:${IMAGE_TAG:-latest}
     pull_policy: always
+    environment:
+      # Defaults fail-safe no override de produção: o seed só roda com opt-in
+      # explícito (SEED_ENABLED=true) e o cookie exige HTTPS por padrão.
+      SEED_ENABLED: ${SEED_ENABLED:-false}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
 
   web:
     image: ${IMAGE_PREFIX:-ghcr.io/xvini777x/ecommerce-fullstack}/web:${IMAGE_TAG:-latest}

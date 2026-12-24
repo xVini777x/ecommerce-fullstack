@@ -1,0 +1,37 @@
+# Exemplo de configuração do Alertmanager com notificação real via webhook.
+#
+# Como usar (o Alertmanager não expande variáveis de ambiente no YAML):
+#   1. Troque a URL de `webhook_configs[0].url` pelo seu endpoint (Slack relay,
+#      n8n, PagerDuty bridge, etc. que aceite o payload padrão do Alertmanager).
+#   2. Aponte o volume `./observability/prometheus/alertmanager.yml` do
+#      docker-compose.observability.yml para este arquivo (ou substitua o
+#      conteúdo de alertmanager.yml) e recrie o container:
+#        docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d alertmanager
+#   3. Valide a configuração com:
+#        docker run --rm -v "$PWD/observability/prometheus:/config" prom/alertmanager:v0.28.0 \
+#          amtool check-config /config/alertmanager.webhook.example.yml
+#
+# O payload enviado segue o formato padrão do Alertmanager:
+# https://prometheus.io/docs/alerting/latest/configuration/#webhook_config
+
+global:
+  resolve_timeout: 5m
+
+route:
+  group_by: ["alertname", "severity"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  receiver: "webhook"
+
+receivers:
+  - name: "webhook"
+    webhook_configs:
+      - url: "https://alertas.exemplo.com/hooks/alertmanager"
+        send_resolved: true
+
+inhibit_rules:
+  - source_matchers:
+      - severity = "critical"
+    target_matchers:
+      - severity = "warning"

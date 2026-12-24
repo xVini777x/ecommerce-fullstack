@@ -6,8 +6,9 @@ name: ecommerce-portfolio
 # o Nginx continua bloqueando /actuator/ externamente.
 #
 #   docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d
-#   # Grafana em http://localhost:3000 (usuário/senha padrão: admin/admin)
-#   # Alertmanager em http://localhost:9093
+#   # Grafana em http://localhost:3000 (credenciais definidas em GRAFANA_ADMIN_USER/PASSWORD no .env)
+#   # Alertmanager em http://localhost:9093 (receiver padrão só na UI; notificações em observability/README.md)
+# As portas são publicadas apenas em 127.0.0.1 (não expostas na rede local/WAN).
 #
 # Para derrubar tudo:
 #   docker compose -f docker-compose.yml -f docker-compose.observability.yml down -v
@@ -37,7 +38,7 @@ services:
       - "--config.file=/etc/alertmanager/alertmanager.yml"
       - "--storage.path=/alertmanager"
     ports:
-      - "${ALERTMANAGER_PORT:-9093}:9093"
+      - "127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"
     volumes:
       - ./observability/prometheus/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - alertmanager-data:/alertmanager
@@ -52,11 +53,12 @@ services:
       - alertmanager
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Defina GRAFANA_ADMIN_PASSWORD no arquivo .env}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
+      # Portas publicadas somente em 127.0.0.1 (ver observability/README.md).
     ports:
-      - "${GRAFANA_PORT:-3000}:3000"
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
     volumes:
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro

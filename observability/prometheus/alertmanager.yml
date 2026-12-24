@@ -1,6 +1,13 @@
 # Configuração do Alertmanager para o projeto e-commerce.
 # Por padrão, os alertas ficam apenas na UI do Alertmanager (http://localhost:9093).
-# Para notificar de verdade, descomente um dos receivers abaixo e aponte-o em `route.receiver`.
+#
+# Para notificar de verdade, use uma configuração com receiver real:
+#   - exemplo pronto com webhook em alertmanager.webhook.example.yml
+#   - ou descomente um dos receivers abaixo (Slack/e-mail) e aponte-o em `route.receiver`
+#
+# Observação: o Alertmanager NÃO expande variáveis de ambiente dentro do YAML
+# (${VAR} não é substituído). Coloque a URL/credencial real no arquivo montado
+# ou gere a configuração no deploy.
 
 global:
   resolve_timeout: 5m
@@ -16,9 +23,15 @@ receivers:
   - name: "default"
     # Receiver "vazio": os alertas aparecem somente na UI do Alertmanager.
 
+  # Exemplo de webhook (troque a URL pelo seu endpoint antes de ativar):
+  # - name: "webhook"
+  #   webhook_configs:
+  #     - url: "https://alertas.exemplo.com/hooks/alertmanager"
+  #       send_resolved: true
+
   # - name: "slack"
   #   slack_configs:
-  #     - api_url: ${SLACK_WEBHOOK_URL}
+  #     - api_url: "https://hooks.slack.com/services/SEU/WEBHOOK/AQUI"
   #       channel: "#alerts"
   #       title: "[{{ .Status | toUpper }}] {{ .GroupLabels.alertname }}"
   #       text: "{{ range .Alerts }}{{ .Annotations.summary }}\n{{ end }}"
@@ -29,11 +42,12 @@ receivers:
   #       smarthost: "smtp.example.com:587"
   #       from: "alertmanager@example.com"
   #       auth_username: "alertmanager@example.com"
-  #       auth_password: "${SMTP_PASSWORD}"
+  #       auth_password: "SENHA_SMTP_AQUI"
 
+# Enquanto houver qualquer alerta crítico ativo, os avisos (warning) ficam
+# inibidos para reduzir ruído durante o mesmo incidente.
 inhibit_rules:
-  - source_match:
-      severity: "critical"
-    target_match:
-      severity: "warning"
-    equal: ["alertname"]
+  - source_matchers:
+      - severity = "critical"
+    target_matchers:
+      - severity = "warning"
