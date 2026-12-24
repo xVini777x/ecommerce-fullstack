@@ -60,7 +60,7 @@ services:
       # Gere com: openssl rand -base64 32
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?Defina MFA_ENCRYPTION_KEY no arquivo .env (openssl rand -base64 32)}
       # Chave privada RSA (PKCS#8). Gere com:
-      #   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -outform DER | base64 -w0
+      #   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?Defina JWT_PRIVATE_KEY no arquivo .env (Base64 PKCS#8 ou PEM)}
       JWT_ISSUER: ${JWT_ISSUER:-ecommerce-api}
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-900000}

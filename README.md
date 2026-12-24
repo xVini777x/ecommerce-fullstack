@@ -177,7 +177,7 @@ cp .env.example .env    # no PowerShell: Copy-Item .env.example .env
 
 Abra o `.env` e defina segredos próprios:
 
-- `JWT_PRIVATE_KEY` (RSA PKCS#8, em Base64): `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -outform DER | base64 -w0`;
+- `JWT_PRIVATE_KEY` (RSA PKCS#8, em Base64): `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0`;
 - `MFA_ENCRYPTION_KEY` (AES-256, Base64 de 32 bytes): `openssl rand -base64 32`;
 - `GRAFANA_ADMIN_PASSWORD`, se for subir a stack de observabilidade.
 
@@ -373,7 +373,7 @@ docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d
 
 O override ativa `METRICS_SCRAPE_ENABLED=true` (o endpoint de métricas fica acessível **apenas na rede interna**; o Nginx continua bloqueando `/actuator/` externamente) e adiciona, com portas publicadas somente em `127.0.0.1`:
 
-- **Prometheus** raspando `api:8080/actuator/prometheus` a cada 15s;
+- **Prometheus** raspando o endpoint `/actuator/prometheus` do serviço `api` (porta 8080) a cada 15s;
 - **Alertmanager** em <http://localhost:9093>, recebendo as regras de alerta do Prometheus (`ApiDown`, `HighAuthFailureRate`, `High5xxRate`, `HighLatency`, `HighHeapUsage`);
 - **Grafana** em <http://localhost:3000>, com credenciais definidas por `GRAFANA_ADMIN_USER`/`GRAFANA_ADMIN_PASSWORD` no `.env` (senha obrigatória, sem default `admin`), datasources (Prometheus e Alertmanager) e o dashboard *E-commerce API* já provisionados.
 

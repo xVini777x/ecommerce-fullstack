@@ -2,6 +2,13 @@
 useDefault = true
 
 [[allowlists]]
+description = "False positive: service:port notation in docs (api:8080/actuator/prometheus)"
+regexTarget = "line"
+regexes = [
+  '''api:8080/actuator/prometheus''',
+]
+
+[[allowlists]]
 description = "Known non-secret development/test placeholders and example env values"
 regexes = [
   '''change-me-in-production-this-is-a-very-long-secret-key-1234567890''',
