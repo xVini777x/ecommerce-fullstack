@@ -55,10 +55,10 @@ updates:
         patterns: ["*"]
     ignore:
       # Runtime images stay on the LTS lines documented in the README (Java 21).
+      # As tags como "3-eclipse-temurin-21" não são SemVer: o Dependabot trata
+      # 21 -> 27 como atualização menor, então é preciso ignorar o pacote inteiro.
       - dependency-name: "eclipse-temurin"
-        update-types: ["version-update:semver-major"]
       - dependency-name: "maven"
-        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directory: /frontend
