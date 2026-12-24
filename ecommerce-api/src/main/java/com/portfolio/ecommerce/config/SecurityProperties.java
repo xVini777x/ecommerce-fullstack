@@ -16,7 +16,8 @@ public record SecurityProperties(
         boolean rateLimitEnabled,
         int authRateLimit,
         boolean trustForwardedFor,
-        boolean metricsScrapeEnabled) {
+        boolean metricsScrapeEnabled,
+        String mfaEncryptionKey) {
 
     private static final int DEFAULT_AUTH_RATE_LIMIT = 20;
 

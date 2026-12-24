@@ -21,6 +21,8 @@ public class AuditLogService {
     public static final String MFA_ENABLED = "MFA_ENABLED";
     public static final String MFA_VERIFY_SUCCESS = "MFA_VERIFY_SUCCESS";
     public static final String MFA_VERIFY_FAILURE = "MFA_VERIFY_FAILURE";
+    public static final String MFA_DISABLED = "MFA_DISABLED";
+    public static final String MFA_DISABLE_FAILURE = "MFA_DISABLE_FAILURE";
 
     private final AuditLogRepository repository;
 

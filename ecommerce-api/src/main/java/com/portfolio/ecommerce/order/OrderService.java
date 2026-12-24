@@ -14,6 +14,7 @@ import com.portfolio.ecommerce.order.event.OrderStatusChangedEvent;
 import com.portfolio.ecommerce.security.user.User;
 import com.portfolio.ecommerce.security.user.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -34,6 +35,7 @@ public class OrderService {
     private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
+    @CacheEvict(cacheNames = {"products", "product"}, allEntries = true)
     public OrderResponse checkout(String email) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + email));
@@ -99,6 +101,7 @@ public class OrderService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = {"products", "product"}, allEntries = true)
     public OrderResponse updateStatus(Long orderId, UpdateOrderStatusRequest request) {
         Order order = findOrder(orderId);
         OrderStatus currentStatus = order.getStatus();

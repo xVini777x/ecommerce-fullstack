@@ -56,6 +56,32 @@ class TotpServiceTest {
     }
 
     @Test
+    void verifyAcceptsCurrentWindowCodeAndReportsStep() {
+        String secret = totpService.generateSecret();
+        long counter = System.currentTimeMillis() / 1000 / 30;
+        String code = TotpService.generate(TotpService.base32Decode(secret), counter, 6);
+
+        Long step = totpService.verifyStep(secret, code);
+        assertNotNull(step);
+        assertTrue(Math.abs(step - counter) <= 1);
+        assertTrue(totpService.verify(secret, code));
+    }
+
+    @Test
+    void verifyRejectsInvalidBase32Secret() {
+        assertFalse(totpService.verify("invalid-secret!", "123456"));
+    }
+
+    @Test
+    void verifyAcceptsAdjacentWindowCode() {
+        String secret = totpService.generateSecret();
+        long counter = System.currentTimeMillis() / 1000 / 30;
+        String nextCode = TotpService.generate(TotpService.base32Decode(secret), counter + 1, 6);
+
+        assertTrue(totpService.verify(secret, nextCode));
+    }
+
+    @Test
     void verifyRejectsMalformedOrNullCode() {
         String secret = totpService.generateSecret();
         assertFalse(totpService.verify(secret, null));

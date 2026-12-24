@@ -43,19 +43,34 @@ public class TotpService {
                 + "&algorithm=SHA1&digits=" + DIGITS + "&period=" + PERIOD_SECONDS;
     }
 
-    /** Verifica um código de 6 dígitos contra o segredo (janela atual e ±1). */
-    public boolean verify(String secret, String code) {
+    /**
+     * Verifica um código de 6 dígitos contra o segredo (janela atual e ±1).
+     * Retorna o time-step TOTP aceito (ou {@code null} se inválido), permitindo
+     * que o chamador persista o último passo usado e bloqueie replay.
+     */
+    public Long verifyStep(String secret, String code) {
         if (secret == null || code == null || code.length() != DIGITS) {
-            return false;
+            return null;
         }
-        byte[] key = base32Decode(secret);
+        byte[] key;
+        try {
+            key = base32Decode(secret);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
         long counter = System.currentTimeMillis() / 1000 / PERIOD_SECONDS;
         for (long offset = -1; offset <= 1; offset++) {
-            if (constantTimeEquals(generate(key, counter + offset, DIGITS), code)) {
-                return true;
+            long candidate = counter + offset;
+            if (constantTimeEquals(generate(key, candidate, DIGITS), code)) {
+                return candidate;
             }
         }
-        return false;
+        return null;
+    }
+
+    /** Verifica um código de 6 dígitos contra o segredo (janela atual e ±1). */
+    public boolean verify(String secret, String code) {
+        return verifyStep(secret, code) != null;
     }
 
     static String generate(byte[] key, long counter, int digits) {

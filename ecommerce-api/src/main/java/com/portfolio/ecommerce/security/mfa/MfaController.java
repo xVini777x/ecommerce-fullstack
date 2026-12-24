@@ -4,7 +4,9 @@ import com.portfolio.ecommerce.security.auth.AuthResult;
 import com.portfolio.ecommerce.security.auth.RefreshTokenCookieService;
 import com.portfolio.ecommerce.security.auth.dto.AuthResponse;
 import com.portfolio.ecommerce.security.mfa.dto.MfaConfirmRequest;
+import com.portfolio.ecommerce.security.mfa.dto.MfaDisableRequest;
 import com.portfolio.ecommerce.security.mfa.dto.MfaEnrollResponse;
+import com.portfolio.ecommerce.security.mfa.dto.MfaStatusResponse;
 import com.portfolio.ecommerce.security.mfa.dto.MfaVerifyRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
@@ -16,6 +18,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -48,6 +51,23 @@ public class MfaController {
             @AuthenticationPrincipal UserDetails principal,
             @Valid @RequestBody MfaConfirmRequest request) {
         mfaService.confirm(principal.getUsername(), request.code());
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "Report whether MFA is enabled for the current admin")
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/status")
+    public ResponseEntity<MfaStatusResponse> status(@AuthenticationPrincipal UserDetails principal) {
+        return ResponseEntity.ok(new MfaStatusResponse(mfaService.isMfaEnabled(principal.getUsername())));
+    }
+
+    @Operation(summary = "Disable MFA for the current admin (requires password and a fresh TOTP code)")
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping("/disable")
+    public ResponseEntity<Void> disable(
+            @AuthenticationPrincipal UserDetails principal,
+            @Valid @RequestBody MfaDisableRequest request) {
+        mfaService.disable(principal.getUsername(), request.password(), request.code());
         return ResponseEntity.noContent().build();
     }
 

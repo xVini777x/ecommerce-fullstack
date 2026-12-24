@@ -98,7 +98,10 @@ public class SecurityConfig {
                                 .includeSubDomains(true)
                                 .maxAgeInSeconds(31536000)))
                 .authorizeHttpRequests(auth -> {
-                    auth.requestMatchers(HttpMethod.POST, "/api/v1/auth/mfa/enroll", "/api/v1/auth/mfa/confirm")
+                    auth.requestMatchers(HttpMethod.POST, "/api/v1/auth/mfa/enroll", "/api/v1/auth/mfa/confirm",
+                                    "/api/v1/auth/mfa/disable")
+                            .hasRole("ADMIN")
+                            .requestMatchers(HttpMethod.GET, "/api/v1/auth/mfa/status")
                             .hasRole("ADMIN")
                             .requestMatchers(
                                     "/api/v1/auth/**",

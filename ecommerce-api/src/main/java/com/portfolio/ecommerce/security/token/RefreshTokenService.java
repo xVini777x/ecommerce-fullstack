@@ -63,9 +63,7 @@ public class RefreshTokenService {
                 .orElseThrow(() -> new InvalidRefreshTokenException("Invalid refresh token"));
 
         if (current.isRevoked()) {
-            int revokedSessions = refreshTokenRepository.revokeAllByUserId(current.getUser().getId(), now);
-            log.warn("Refresh token reuse detected for user id={}. Revoked {} active session(s).",
-                    current.getUser().getId(), revokedSessions);
+            revokeAllSessions(current.getUser().getId(), now);
             throw new InvalidRefreshTokenException("Refresh token has already been used");
         }
 
@@ -73,10 +71,24 @@ public class RefreshTokenService {
             throw new InvalidRefreshTokenException("Refresh token has expired");
         }
 
-        User user = current.getUser();
+        // Atomic compare-and-set: only one concurrent request can revoke this
+        // token; a losing request is treated as reuse (possible theft).
+        int revoked = refreshTokenRepository.revokeIfActive(current.getTokenHash(), now);
+        if (revoked == 0) {
+            revokeAllSessions(current.getUser().getId(), now);
+            throw new InvalidRefreshTokenException("Refresh token has already been used");
+        }
+
         current.setRevokedAt(now);
+        User user = current.getUser();
         String newRawToken = createToken(user, now);
         return new Rotation(user, newRawToken);
+    }
+
+    private void revokeAllSessions(Long userId, LocalDateTime now) {
+        int revokedSessions = refreshTokenRepository.revokeAllByUserId(userId, now);
+        log.warn("Refresh token reuse detected for user id={}. Revoked {} active session(s).",
+                userId, revokedSessions);
     }
 
     @Transactional

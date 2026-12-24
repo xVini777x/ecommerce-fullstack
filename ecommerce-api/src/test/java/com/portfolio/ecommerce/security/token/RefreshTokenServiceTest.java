@@ -71,6 +71,8 @@ class RefreshTokenServiceTest {
         RefreshToken current = token(user, "old-raw-token", LocalDateTime.now().plusDays(1), null);
         when(refreshTokenRepository.findByTokenHash(RefreshTokenService.hash("old-raw-token")))
                 .thenReturn(Optional.of(current));
+        when(refreshTokenRepository.revokeIfActive(eq(current.getTokenHash()), any(LocalDateTime.class)))
+                .thenReturn(1);
         when(refreshTokenRepository.save(any(RefreshToken.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         RefreshTokenService.Rotation rotation = refreshTokenService.rotate("old-raw-token");
@@ -105,6 +107,41 @@ class RefreshTokenServiceTest {
 
         verify(refreshTokenRepository, never()).save(any());
         verify(refreshTokenRepository, never()).revokeAllByUserId(anyLong(), any());
+    }
+
+    @Test
+    void lostRaceOnAtomicRevokeIsTreatedAsReuseAndRevokesAllSessions() {
+        User user = user(1L);
+        RefreshToken current = token(user, "racing-raw-token", LocalDateTime.now().plusDays(1), null);
+        when(refreshTokenRepository.findByTokenHash(RefreshTokenService.hash("racing-raw-token")))
+                .thenReturn(Optional.of(current));
+        when(refreshTokenRepository.revokeIfActive(eq(current.getTokenHash()), any(LocalDateTime.class)))
+                .thenReturn(0);
+
+        assertThrows(InvalidRefreshTokenException.class,
+                () -> refreshTokenService.rotate("racing-raw-token"));
+
+        verify(refreshTokenRepository).revokeAllByUserId(eq(1L), any(LocalDateTime.class));
+        verify(refreshTokenRepository, never()).save(any());
+    }
+
+    @Test
+    void logoutOnlyRevokesActiveTokenAndIgnoresUnknownOrBlankTokens() {
+        refreshTokenService.revoke("   ");
+        refreshTokenService.revoke(null);
+        verify(refreshTokenRepository, never()).findByTokenHash(anyString());
+
+        refreshTokenService.revoke("unknown");
+        verify(refreshTokenRepository).findByTokenHash(RefreshTokenService.hash("unknown"));
+    }
+
+    @Test
+    void purgeExpiredTokensDeletesOnlyExpiredOnes() {
+        when(refreshTokenRepository.deleteByExpiresAtBefore(any(LocalDateTime.class))).thenReturn(3);
+
+        refreshTokenService.purgeExpiredTokens();
+
+        verify(refreshTokenRepository).deleteByExpiresAtBefore(any(LocalDateTime.class));
     }
 
     @Test

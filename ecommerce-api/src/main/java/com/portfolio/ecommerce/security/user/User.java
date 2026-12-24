@@ -35,4 +35,8 @@ public class User extends BaseEntity {
 
     @Column(name = "mfa_enabled", nullable = false)
     private boolean mfaEnabled;
+
+    /** Último time-step TOTP aceito (previne replay do mesmo código). */
+    @Column(name = "totp_last_used_step")
+    private Long totpLastUsedStep;
 }

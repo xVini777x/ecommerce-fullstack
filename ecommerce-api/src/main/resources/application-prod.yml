@@ -35,6 +35,7 @@ app:
     trust-forwarded-for: ${TRUST_FORWARDED_FOR:true}
     rate-limit-backend: ${RATE_LIMIT_BACKEND:redis}
     metrics-scrape-enabled: ${METRICS_SCRAPE_ENABLED:false}
+    mfa-encryption-key: ${MFA_ENCRYPTION_KEY:?MFA_ENCRYPTION_KEY is required in the prod profile}
   seed:
     enabled: ${SEED_ENABLED:false}
 
