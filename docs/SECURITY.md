@@ -57,7 +57,7 @@ Fronteiras: navegador → Nginx (edge) → API → PostgreSQL/Redis (rede intern
 
 #### Autenticação e sessão
 
-- **Access token JWT** assinado com **RS256** (RSA, `jjwt 0.13`), com `iss`, `jti`, `sub`, `roles`, `iat`, `exp` e `kid` no header. Validade padrão de **15 minutos** (`JWT_EXPIRATION_MS`). A validação verifica a assinatura (pela chave pública indicada pelo `kid`), o issuer e a expiração.
+- **Access token JWT** assinado com **RS256** (RSA, `Nimbus JOSE+JWT 10.11`), com `iss`, `jti`, `sub`, `roles`, `iat`, `exp` e `kid` no header. Validade padrão de **15 minutos** (`JWT_EXPIRATION_MS`). A validação aceita apenas JWS assinados com RS256 (algoritmos diferentes e JWE são rejeitados) e verifica a assinatura (pela chave pública indicada pelo `kid`), o `iss` e a expiração.
 - **JWKS e rotação de chaves**: as chaves públicas (ativa e anterior, durante a rotação) são expostas em `/.well-known/jwks.json`. A chave privada ativa vem de `JWT_PRIVATE_KEY` (PKCS#8, Base64 ou PEM); a anterior, opcional, de `JWT_PREVIOUS_PRIVATE_KEY` — tokens por ela assinados seguem válidos até expirarem. Em dev/teste, sem chave configurada, uma chave efêmera é gerada no startup.
 - **Refresh token opaco**: 256 bits de aleatoriedade criptográfica (`SecureRandom`), armazenado no banco **apenas como hash SHA-256** (`refresh_tokens`, migration `V3__refresh_tokens.sql`). O valor bruto existe somente no cookie do cliente.
 - **Rotação e detecção de reuso**: `POST /api/v1/auth/refresh` revoga o token apresentado com um `UPDATE` condicional atômico (`revoked_at IS NULL`) e emite um novo par; se o `UPDATE` não afetar linhas para um token existente (corrida/reuso), todas as sessões ativas do usuário são revogadas. Teste de concorrência com duas threads garante apenas uma rotação válida.

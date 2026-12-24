@@ -58,8 +58,8 @@ public class JwtKeyService {
 
     /**
      * Resolve a chave pública pelo {@code kid} do header do token; usada pelo
-     * {@code keyLocator} do jjwt para validar tokens assinados pela chave ativa
-     * ou por uma chave anterior (rotação).
+     * {@link JwtService} para validar tokens assinados pela chave ativa ou por
+     * uma chave anterior (rotação).
      */
     public RSAPublicKey publicKey(String kid) {
         RSAPublicKey key = publicKeysByKid.get(kid);

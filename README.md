@@ -25,7 +25,7 @@ O projeto foi construído como portfólio backend/full-stack, com atenção espe
 | Item | O que é usado |
 |------|---------------|
 | Linguagem / framework | Java 21, Spring Boot 4.2 (Web MVC, Validation, Cache, Actuator) |
-| Segurança | Spring Security 7, JWT de acesso RS256 com JWKS (jjwt 0.13), refresh tokens opacos, BCrypt, MFA TOTP (AES-256-GCM em repouso) |
+| Segurança | Spring Security 7, JWT de acesso RS256 com JWKS (Nimbus JOSE+JWT 10.11), refresh tokens opacos, BCrypt, MFA TOTP (AES-256-GCM em repouso) |
 | Persistência | Spring Data JPA / Hibernate 7, PostgreSQL 17, Flyway (migrations) |
 | Cache | Spring Cache + Redis 8 (Lettuce) |
 | Documentação da API | SpringDoc OpenAPI 3 / Swagger UI |

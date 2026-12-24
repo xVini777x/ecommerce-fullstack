@@ -14,7 +14,7 @@ O projeto é um **monólito modular** com arquitetura em camadas, segurança com
 |-----------|------------|
 | Linguagem | Java 21 (Records, Switch Expressions, Text Blocks) |
 | Framework | Spring Boot 4.2 / Spring Framework 7 |
-| Segurança | Spring Security 7 + JWT de acesso RS256 com JWKS (jjwt 0.13) + refresh tokens opacos com rotação atômica + BCrypt (custo 12) + MFA (TOTP) + trilha de auditoria + rate limiting |
+| Segurança | Spring Security 7 + JWT de acesso RS256 com JWKS (Nimbus JOSE+JWT 10.11) + refresh tokens opacos com rotação atômica + BCrypt (custo 12) + MFA (TOTP) + trilha de auditoria + rate limiting |
 | Persistência | Spring Data JPA / Hibernate 7 |
 | Banco de dados | PostgreSQL 17 |
 | Migrations | Flyway |

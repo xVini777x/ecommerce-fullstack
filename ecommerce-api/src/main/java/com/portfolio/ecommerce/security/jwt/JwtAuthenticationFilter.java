@@ -1,7 +1,7 @@
 package com.portfolio.ecommerce.security.jwt;
 
 import com.portfolio.ecommerce.security.CustomUserDetailsService;
-import io.jsonwebtoken.JwtException;
+import com.portfolio.ecommerce.security.jwt.JwtService.InvalidTokenException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -57,7 +57,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 }
             }
-        } catch (JwtException | IllegalArgumentException | UsernameNotFoundException ex) {
+        } catch (InvalidTokenException | IllegalArgumentException | UsernameNotFoundException ex) {
             SecurityContextHolder.clearContext();
         }
 

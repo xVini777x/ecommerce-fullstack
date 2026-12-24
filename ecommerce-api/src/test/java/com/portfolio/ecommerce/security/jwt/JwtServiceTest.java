@@ -1,11 +1,16 @@
 package com.portfolio.ecommerce.security.jwt;
 
-import io.jsonwebtoken.Jwts;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.util.Base64;
@@ -45,6 +50,15 @@ class JwtServiceTest {
     }
 
     @Test
+    void shouldGenerateMfaChallengeTokenThatIsNotAnAccessToken() {
+        String token = jwtService.generateMfaToken(userDetails);
+
+        assertTrue(jwtService.isMfaTokenValid(token));
+        assertFalse(jwtService.isTokenValid(token, userDetails));
+        assertFalse(jwtService.isMfaTokenValid(jwtService.generateToken(userDetails)));
+    }
+
+    @Test
     void shouldRejectTokenForAnotherUser() {
         String token = jwtService.generateToken(userDetails);
         UserDetails anotherUser = User.withUsername("other@example.com")
@@ -69,6 +83,21 @@ class JwtServiceTest {
     @Test
     void shouldRejectMalformedToken() {
         assertFalse(jwtService.isTokenValid("not-a-valid-token", userDetails));
+        assertFalse(jwtService.isTokenValid(null, userDetails));
+        assertFalse(jwtService.isTokenValid("a".repeat(9000), userDetails));
+    }
+
+    @Test
+    void shouldRejectUnsignedToken() {
+        String header = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"alg\":\"none\"}".getBytes(StandardCharsets.UTF_8));
+        String payload = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(("{\"iss\":\"" + ISSUER + "\",\"sub\":\"user@example.com\","
+                        + "\"exp\":" + (System.currentTimeMillis() / 1000 + 3600) + "}")
+                        .getBytes(StandardCharsets.UTF_8));
+        String token = header + "." + payload + ".";
+
+        assertFalse(jwtService.isTokenValid(token, userDetails));
     }
 
     @Test
@@ -99,15 +128,17 @@ class JwtServiceTest {
         JwtProperties properties = properties(null, "active", previousKeyPem, "previous", 3_600_000L, ISSUER);
         JwtService service = new JwtService(properties, new JwtKeyService(properties));
 
-        String token = Jwts.builder()
-                .setHeaderParam("kid", "previous")
+        JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("previous").build();
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .issuer(ISSUER)
                 .subject("user@example.com")
                 .claim("roles", List.of("ROLE_CUSTOMER"))
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + 3_600_000L))
-                .signWith(previous.getPrivate(), Jwts.SIG.RS256)
-                .compact();
+                .issueTime(new Date())
+                .expirationTime(new Date(System.currentTimeMillis() + 3_600_000L))
+                .build();
+        SignedJWT jwt = new SignedJWT(header, claims);
+        jwt.sign(new RSASSASigner(previous.getPrivate()));
+        String token = jwt.serialize();
 
         assertTrue(service.isTokenValid(token, userDetails));
     }
