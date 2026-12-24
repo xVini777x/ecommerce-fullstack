@@ -8,18 +8,18 @@ A proposta visual é uma vitrine premium com tema claro em tons de índigo/viole
 
 ## 🧱 Stack
 
-| Categoria | Tecnologia |
-|-----------|------------|
-| Framework | Angular 22 (standalone, zoneless, signals, OnPush, control flow `@if/@for`) |
-| Linguagem | TypeScript 6 |
-| Estilos | Tailwind CSS v4 + PostCSS + tema Material (`indigo-pink`) |
-| Componentes | Angular Material / CDK (dialogs, snackbar) |
-| Estado | NgRx Signals (`signalStore`) |
-| HTTP | `HttpClient` + interceptor funcional (`Bearer` + refresh single-flight em `401`) |
-| Formulários | Reactive Forms (login, cadastro e CRUD de produtos) |
-| Carrossel | Swiper 14 |
-| Ícones | `@ng-icons/core` + `@ng-icons/lucide` |
-| Testes | Vitest + `@vitest/coverage-v8` (unitários e cobertura) e Playwright (E2E) |
+| Categoria   | Tecnologia                                                                       |
+| ----------- | -------------------------------------------------------------------------------- |
+| Framework   | Angular 22 (standalone, zoneless, signals, OnPush, control flow `@if/@for`)      |
+| Linguagem   | TypeScript 6                                                                     |
+| Estilos     | Tailwind CSS v4 + PostCSS + tema Material (`indigo-pink`)                        |
+| Componentes | Angular Material / CDK (dialogs, snackbar)                                       |
+| Estado      | NgRx Signals (`signalStore`)                                                     |
+| HTTP        | `HttpClient` + interceptor funcional (`Bearer` + refresh single-flight em `401`) |
+| Formulários | Reactive Forms (login, cadastro e CRUD de produtos)                              |
+| Carrossel   | Swiper 14                                                                        |
+| Ícones      | `@ng-icons/core` + `@ng-icons/lucide`                                            |
+| Testes      | Vitest + `@vitest/coverage-v8` (unitários e cobertura) e Playwright (E2E)        |
 
 ---
 
@@ -32,8 +32,9 @@ A proposta visual é uma vitrine premium com tema claro em tons de índigo/viole
 - **Checkout** (`/checkout`, autenticado): revisão dos itens, entrega/pagamento simulados, criação do pedido e redirecionamento para o detalhe.
 - **Meus pedidos** (`/pedidos`, autenticado): histórico paginado, pagamento de pedidos pendentes e acesso ao detalhe.
 - **Detalhe do pedido** (`/pedidos/:id`, autenticado): timeline de status, itens, resumo e pagamento simulado.
-- **Login e cadastro** (`/entrar`, `/criar-conta`): validação reativa, toggle de senha, contas de demonstração com preenchimento automático, preservação de `redirect` e aviso de sessão expirada.
+- **Login e cadastro** (`/entrar`, `/criar-conta`): validação reativa, toggle de senha, contas de demonstração com preenchimento automático, preservação de `redirect`, aviso de sessão expirada e **desafio de MFA (TOTP)**: quando o login retorna `202` com `mfaToken`, a tela troca para o formulário de código de 6 dígitos (`AuthStore.verifyMfa`) com opção de voltar.
 - **Admin de produtos** (`/admin/produtos`, apenas `ADMIN`): estatísticas de catálogo, busca por nome, filtro por categoria, listagem responsiva paginada, criação/edição em diálogo (`MatDialog`) e exclusão com confirmação.
+- **Segurança / MFA** (`/admin/mfa`, apenas `ADMIN`): consulta o status do MFA, inicia o cadastro (exibe o segredo e a URI `otpauth://` para o aplicativo autenticador), confirma a ativação com um código e permite desativar exigindo senha atual + código TOTP.
 - **UX**: guards de rota (auth/admin/guest), toasts, skeletons, empty states e página 404 personalizada.
 - **Sessão segura**: o access token JWT fica **apenas em memória** no `AuthStore`; o refresh token vive em cookie `HttpOnly`/`SameSite=Strict` inacessível ao JavaScript. Apenas o perfil não sensível (`nome`, `e-mail`, `papel`) é salvo em `localStorage` (`vnm.user`); a chave legada `vnm.session` é removida automaticamente.
 - **Restauração e refresh**: `provideAppInitializer` chama `AuthStore.restore()` (`POST /api/v1/auth/refresh`) antes dos guards; em `401` de uma chamada autenticada o interceptor faz **um único refresh** (single-flight) e repete a requisição original. Se o refresh falhar, a sessão é limpa e o usuário vai para `/entrar?expired=1`.
@@ -94,10 +95,10 @@ Acesse `http://localhost:8080`. O container `web` (Nginx non-root) serve o build
 
 Criadas pelo seed do backend (`SEED_ENABLED=true`):
 
-| Perfil | E-mail | Senha | Acesso |
-|--------|--------|-------|--------|
-| Admin | `admin@ecommerce.com` | `Admin@123` | Loja + gerenciamento de produtos |
-| Cliente | `customer@ecommerce.com` | `Customer@123` | Loja, carrinho e pedidos |
+| Perfil  | E-mail                   | Senha          | Acesso                           |
+| ------- | ------------------------ | -------------- | -------------------------------- |
+| Admin   | `admin@ecommerce.com`    | `Admin@123`    | Loja + gerenciamento de produtos |
+| Cliente | `customer@ecommerce.com` | `Customer@123` | Loja, carrinho e pedidos         |
 
 Na tela de login há botões que preenchem automaticamente cada conta.
 
@@ -105,14 +106,17 @@ Na tela de login há botões que preenchem automaticamente cada conta.
 
 ## 📜 Scripts
 
-| Comando | Descrição |
-|---------|-----------|
-| `npm start` | Servidor de desenvolvimento (`ng serve`) em `http://localhost:4200` |
-| `npm run build` | Build de produção em `dist/frontend` |
+| Comando                     | Descrição                                                              |
+| --------------------------- | ---------------------------------------------------------------------- |
+| `npm start`                 | Servidor de desenvolvimento (`ng serve`) em `http://localhost:4200`    |
+| `npm run build`             | Build de produção em `dist/frontend`                                   |
 | `npm test -- --watch=false` | Executa os testes unitários (Vitest) com cobertura e gate de qualidade |
-| `npm run test:e2e` | Executa os testes E2E (Playwright) contra a stack completa |
-| `npm run test:e2e:ui` | Abre o Playwright em modo interativo (UI mode) |
-| `npm run watch` | Build em modo desenvolvimento com watch |
+| `npm run format`            | Formata o projeto com Prettier (`prettier --write .`)                  |
+| `npm run format:check`      | Verifica a formatação com Prettier (usado no CI)                       |
+| `npm run lint`              | Alias de verificação de estilo/formatação (`prettier --check .`)       |
+| `npm run test:e2e`          | Executa os testes E2E (Playwright) contra a stack completa             |
+| `npm run test:e2e:ui`       | Abre o Playwright em modo interativo (UI mode)                         |
+| `npm run watch`             | Build em modo desenvolvimento com watch                                |
 
 ---
 
@@ -131,7 +135,8 @@ src/
 │   ├── layout/              # header e footer
 │   ├── pages/               # home, catalog, product-detail, cart, checkout,
 │   │                        # orders, order-detail, login, register,
-│   │                        # admin-products (+ product-form-dialog), not-found
+│   │                        # admin-products (+ product-form-dialog),
+│   │                        # admin-mfa, not-found
 │   ├── shared/              # product-art/card, status-badge, empty-state,
 │   │                        # pagination, confirm-dialog, quantity-stepper,
 │   │                        # auth-aside
@@ -167,7 +172,9 @@ npm test -- --watch=false
 
 O projeto usa o builder `@angular/build:unit-test` com **Vitest** e `jsdom`, com cobertura V8 configurada em `angular.json` (reporters `text-summary`, `lcov` e `html` em `coverage/`).
 
-O `ng test` aplica um **gate de cobertura** mínimo: **85% statements**, **80% branches**, **80% functions** e **85% lines**. O build falha se qualquer limite não for atingido. A suíte cobre stores (`AuthStore`, `CartStore`), guards, interceptor (CSRF, Bearer, refresh single-flight), serviços de API, utilitários, componentes compartilhados e as páginas principais.
+O `ng test` aplica um **gate de cobertura** mínimo: **85% statements**, **80% branches**, **80% functions** e **85% lines**. O build falha se qualquer limite não for atingido. A suíte cobre stores (`AuthStore`, `CartStore`), guards, interceptor (CSRF, Bearer, refresh single-flight, endpoints de MFA), serviços de API, utilitários, componentes compartilhados e as páginas principais (incluindo o desafio de MFA no login e a tela administrativa de MFA).
+
+A formatação é verificada com **Prettier** (`npm run format:check`), com config em `.prettierrc` e ignores em `.prettierignore`; o CI executa esse passo antes do build.
 
 ### E2E (Playwright)
 

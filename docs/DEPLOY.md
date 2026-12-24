@@ -51,7 +51,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
 ```
 
-O `.env` continua sendo necessário: `POSTGRES_PASSWORD`, `REDIS_PASSWORD` e `JWT_PRIVATE_KEY` são obrigatórios (veja [`.env.example`](../.env.example)).
+O `.env` continua sendo necessário: `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `JWT_PRIVATE_KEY` e `MFA_ENCRYPTION_KEY` são obrigatórios (veja [`.env.example`](../.env.example)). Gere a chave de MFA com `openssl rand -base64 32` e mantenha `SEED_ENABLED=false` em produção.
 
 Pacotes do GHCR nascem **privados**. Para consumir as imagens em outro host, faça login com um token com escopo `read:packages`:
 
@@ -121,6 +121,7 @@ CORS_ALLOWED_ORIGINS=https://demo.exemplo.com
 SEED_ENABLED=false
 SWAGGER_ENABLED=false
 RATE_LIMIT_ENABLED=true
+MFA_ENCRYPTION_KEY=<openssl rand -base64 32>
 ```
 
 ### Habilitando o job de deploy
@@ -180,4 +181,4 @@ O `docker-compose.prod.yml` também serve de referência para plataformas que ac
 - **Fly.io**: `fly launch --image ghcr.io/.../api:latest` para a API e um app separado para o Nginx, ou um único app com proxy;
 - **Kubernetes**: use as mesmas imagens com `readinessProbe` em `/api/v1/products` e `livenessProbe` em `/actuator/health` (interno).
 
-Em qualquer opção, mantenha `COOKIE_SECURE=true`, CORS restrito à origem pública, `SEED_ENABLED=false` e TLS terminado antes da aplicação.
+Em qualquer opção, mantenha `COOKIE_SECURE=true`, CORS restrito à origem pública, `SEED_ENABLED=false`, `MFA_ENCRYPTION_KEY` definida e TLS terminado antes da aplicação. O override `docker-compose.prod.yml` já aplica `SEED_ENABLED=false` e `COOKIE_SECURE=true` por padrão, mas os segredos (`MFA_ENCRYPTION_KEY`, `JWT_PRIVATE_KEY`, senhas) precisam estar no `.env` do host.

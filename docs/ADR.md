@@ -6,6 +6,7 @@ Decisões relevantes de arquitetura e segurança, registradas de forma curta e r
 - [ADR-002: Rotação e detecção de reuso de refresh token](#adr-002-rotação-e-detecção-de-reuso-de-refresh-token)
 - [ADR-003: Proteção CSRF por double-submit](#adr-003-proteção-csrf-por-double-submit)
 - [ADR-004: Imagens de container non-root](#adr-004-imagens-de-container-non-root)
+- [ADR-005: MFA TOTP com segredo cifrado e anti-replay](#adr-005-mfa-totp-com-segredo-cifrado-e-anti-replay)
 
 ---
 
@@ -28,9 +29,9 @@ Decisões relevantes de arquitetura e segurança, registradas de forma curta e r
 
 **Contexto:** refresh tokens têm vida longa (7 dias); se um deles vazar, o atacante pode renovar sessões indefinidamente.
 
-**Decisão:** a cada `POST /api/v1/auth/refresh`, o token apresentado é revogado e um novo é emitido (rotação). Se um token já revogado for apresentado novamente, o servidor interpreta como reuso (possível vazamento) e revoga **todas** as sessões do usuário.
+**Decisão:** a cada `POST /api/v1/auth/refresh`, o token apresentado é revogado com um `UPDATE` condicional atômico (`revoked_at IS NULL`) e um novo é emitido (rotação). Se o token existir mas o `UPDATE` não afetar linhas (corrida/reuso), o servidor interpreta como reuso (possível vazamento) e revoga **todas** as sessões do usuário.
 
-**Consequências:** limita a janela de abuso de um token roubado e dá visibilidade de comprometimento; exige que o cliente trate corridas de refresh com *single-flight* (requisições concorrentes compartilham a mesma chamada).
+**Consequências:** limita a janela de abuso de um token roubado e dá visibilidade de comprometimento, inclusive sob concorrência; exige que o cliente trate corridas de refresh com *single-flight* (requisições concorrentes compartilham a mesma chamada).
 
 ## ADR-003: Proteção CSRF por double-submit
 
@@ -51,3 +52,13 @@ Decisões relevantes de arquitetura e segurança, registradas de forma curta e r
 **Decisão:** todas as imagens executam como usuário sem privilégios: a API usa o usuário `spring` da base Temurin e o frontend usa `USER 101:101` sobre `nginx-unprivileged`. Builds multi-stage mantêm as imagens enxutas e aplicam patches de SO para reduzir CVEs.
 
 **Consequências:** menor superfície de ataque em caso de comprometimento; exige portas acima de 1024 e ajuste de permissões de diretórios e volumes.
+
+## ADR-005: MFA TOTP com segredo cifrado e anti-replay
+
+**Status:** aceito
+
+**Contexto:** administradores merecem um segundo fator, mas guardar o segredo TOTP em texto puro no banco e aceitar o mesmo código dentro da janela de tolerância de ±1 passo (90s) permitiria comprometimento em massa do banco ou replay de um código interceptado.
+
+**Decisão:** manter MFA (TOTP) para `ADMIN` com o segredo cifrado em repouso com AES-256-GCM (`MFA_ENCRYPTION_KEY`, formato `enc:v1:`) e persistir o último passo de tempo aceito por usuário (`users.totp_last_used_step`) com `UPDATE` condicional atômico, rejeitando códigos de passos já usados ou concorrentes. A desativação exige senha atual e código recente; os eventos são auditados em `audit_log`.
+
+**Consequências:** o profile `prod` exige `MFA_ENCRYPTION_KEY` (Base64 de 32 bytes) e falha sem ela; em dev/teste uma chave efêmera é gerada com aviso. Um administrador que perder o autenticador não consegue desativar o MFA sozinho pelo app (roadmap: códigos de backup/recuperação).

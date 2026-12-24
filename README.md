@@ -11,12 +11,12 @@ O projeto foi construído como portfólio backend/full-stack, com atenção espe
 ## O que o sistema faz
 
 - **Catálogo**: listagem pública de categorias e produtos, com busca paginada por nome, filtro por categoria e ordenação. Apenas administradores criam, editam e excluem produtos e categorias.
-- **Contas e perfis**: cadastro e login de clientes, com dois papéis (`CUSTOMER` e `ADMIN`). O cliente acessa apenas o próprio carrinho e os próprios pedidos.
+- **Contas e perfis**: cadastro e login de clientes, com dois papéis (`CUSTOMER` e `ADMIN`). O cliente acessa apenas o próprio carrinho e os próprios pedidos. Administradores podem ativar **MFA (TOTP)** pelo painel (`/admin/mfa`), com segredo cifrado em repouso e proteção contra reenvio do mesmo código.
 - **Carrinho**: cada usuário autenticado tem um carrinho com adição, alteração de quantidade, remoção e limpeza de itens.
-- **Pedidos e pagamento**: o checkout transforma o carrinho em pedido, baixa o estoque (com optimistic locking para evitar venda duplicada em concorrência) e limpa o carrinho. O pagamento é simulado e muda o pedido de `PENDING` para `PAID`. O cancelamento devolve os itens ao estoque. Administradores atualizam o status seguindo as transições válidas (`PENDING → PAID → SHIPPED → DELIVERED` ou `CANCELLED`).
-- **Painel administrativo no frontend**: estatísticas de estoque, busca/filtro de produtos e CRUD completo em diálogos.
-- **Cache**: as leituras de catálogo usam Redis (ou cache em memória em desenvolvimento, se preferir).
-- **Dados de demonstração**: um seed cria usuários e produtos de exemplo no primeiro start.
+- **Pedidos e pagamento**: o checkout transforma o carrinho em pedido, baixa o estoque (com optimistic locking em produto e pedido para evitar venda/processamento duplicado em concorrência) e limpa o carrinho. O pagamento é simulado e muda o pedido de `PENDING` para `PAID`. O cancelamento devolve os itens ao estoque. Administradores atualizam o status seguindo as transições válidas (`PENDING → PAID → SHIPPED → DELIVERED` ou `CANCELLED`).
+- **Painel administrativo no frontend**: estatísticas de estoque, busca/filtro de produtos, CRUD completo em diálogos e tela de segurança para ativar/desativar MFA.
+- **Cache**: as leituras de catálogo usam Redis (ou cache em memória em desenvolvimento, se preferir), com invalidação após checkout e mudança de status.
+- **Dados de demonstração**: quando `SEED_ENABLED=true`, um seed cria usuários e produtos de exemplo no primeiro start (desabilitado por padrão no compose/produção).
 
 ## Tecnologias
 
@@ -25,9 +25,9 @@ O projeto foi construído como portfólio backend/full-stack, com atenção espe
 | Item | O que é usado |
 |------|---------------|
 | Linguagem / framework | Java 21, Spring Boot 4.2 (Web MVC, Validation, Cache, Actuator) |
-| Segurança | Spring Security 7, JWT de acesso RS256 com JWKS (jjwt 0.13), refresh tokens opacos, BCrypt |
+| Segurança | Spring Security 7, JWT de acesso RS256 com JWKS (jjwt 0.13), refresh tokens opacos, BCrypt, MFA TOTP (AES-256-GCM em repouso) |
 | Persistência | Spring Data JPA / Hibernate 7, PostgreSQL 17, Flyway (migrations) |
-| Cache | Spring Cache + Redis 7 (Lettuce) |
+| Cache | Spring Cache + Redis 8 (Lettuce) |
 | Documentação da API | SpringDoc OpenAPI 3 / Swagger UI |
 | Mapeamento e boilerplate | MapStruct 1.6, Lombok |
 | Observabilidade | Actuator (health/liveness/readiness + Prometheus), logs estruturados em JSON |
@@ -63,7 +63,7 @@ flowchart LR
         API["API Spring Boot"]
         subgraph Internal["Rede interna"]
             PG[("PostgreSQL 17")]
-            RD[("Redis 7")]
+            RD[("Redis 8")]
         end
     end
 
@@ -84,9 +84,9 @@ O login gera duas credenciais com propósitos diferentes:
 
 O access token é assinado com **RS256** (chave privada RSA, com `kid` no header para rotação de chaves); a chave pública é exposta em `/.well-known/jwks.json` para consumidores externos.
 
-Contas de administrador podem habilitar **MFA (TOTP)**; nesse caso, o login devolve `202` com um token de desafio curto e o segundo fator é validado em `POST /api/v1/auth/mfa/verify`.
+Contas de administrador podem habilitar **MFA (TOTP)** pelo painel (`/admin/mfa`). Nesse caso, o login devolve `202` com um token de desafio curto; o frontend exibe a tela de código de 6 dígitos e o segundo fator é validado em `POST /api/v1/auth/mfa/verify`. O segredo TOTP é cifrado em repouso com AES-256-GCM (`MFA_ENCRYPTION_KEY`) e cada código é aceito uma única vez (anti-replay por passo de tempo persistido).
 
-Quando o access token expira ou a página é recarregada, o frontend chama `POST /api/v1/auth/refresh` (o cookie vai junto) e recebe um novo access token. Cada refresh invalida o token anterior e emite outro. Se um token já usado for apresentado de novo, o servidor entende que houve vazamento e revoga todas as sessões daquele usuário. O logout (`POST /api/v1/auth/logout`) revoga o token no servidor e apaga o cookie.
+Quando o access token expira ou a página é recarregada, o frontend chama `POST /api/v1/auth/refresh` (o cookie vai junto) e recebe um novo access token. Cada refresh invalida o token anterior e emite outro, com atualização condicional atômica no banco. Se um token já usado for apresentado de novo, o servidor entende que houve vazamento e revoga todas as sessões daquele usuário. O logout (`POST /api/v1/auth/logout`) revoga o token no servidor e apaga o cookie.
 
 O código do frontend que implementa esse fluxo está em `frontend/src/app/core/stores/auth.store.ts` e `frontend/src/app/core/interceptors/auth.interceptor.ts`. No backend, a lógica fica em `ecommerce-api/src/main/java/com/portfolio/ecommerce/security/`.
 
@@ -136,15 +136,15 @@ sequenceDiagram
 │   │   ├── cart/             # carrinho
 │   │   ├── order/            # pedidos, itens, status e eventos
 │   │   ├── payment/          # pagamento simulado
-│   │   ├── security/         # usuários, JWT, refresh tokens, filtros
+│   │   ├── security/         # usuários, JWT/JWKS, refresh tokens, MFA, auditoria, filtros
 │   │   ├── common/           # exceções, ApiError, PageResponse, BaseEntity
 │   │   ├── config/           # segurança, OpenAPI, seed
 │   │   └── observability/    # métricas de negócio
-│   └── src/main/resources/db/migration/   # Flyway (V1, V2, V3)
+│   └── src/main/resources/db/migration/   # Flyway (V1–V5)
 ├── frontend/                 # SPA Angular
 │   ├── src/app/core/         # guards, interceptor, serviços, stores, utils
 │   ├── src/app/pages/        # home, catálogo, detalhe, carrinho, checkout,
-│   │                         # pedidos, login, cadastro, admin, 404
+│   │                         # pedidos, login, cadastro, admin, admin/mfa, 404
 │   ├── e2e/                  # jornadas críticas em Playwright
 │   ├── playwright.config.ts  # configuração dos testes E2E
 │   ├── nginx.conf            # headers de segurança, proxy /api/, fallback SPA
@@ -175,7 +175,13 @@ Pré-requisito: Docker com Compose v2. A partir da raiz do repositório:
 cp .env.example .env    # no PowerShell: Copy-Item .env.example .env
 ```
 
-Abra o `.env` e troque as senhas e o `JWT_PRIVATE_KEY` por valores próprios. Para gerar a chave RSA (PKCS#8, em Base64): `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -outform DER | base64 -w0`. Depois:
+Abra o `.env` e defina segredos próprios:
+
+- `JWT_PRIVATE_KEY` (RSA PKCS#8, em Base64): `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -outform DER | base64 -w0`;
+- `MFA_ENCRYPTION_KEY` (AES-256, Base64 de 32 bytes): `openssl rand -base64 32`;
+- `GRAFANA_ADMIN_PASSWORD`, se for subir a stack de observabilidade.
+
+O `.env.example` já vem *fail-safe* com `SEED_ENABLED=false` (as contas de demonstração só são criadas com opt-in explícito) e `COOKIE_SECURE=false` (apenas para o compose local em HTTP). Para criar as contas de demonstração em ambiente local/demo, defina `SEED_ENABLED=true`. Depois:
 
 ```bash
 docker compose up --build
@@ -189,9 +195,9 @@ O que sobe nesse compose:
 - `api`: a API Spring Boot rodando com o profile `prod`, sem porta publicada no host.
 - `postgres` e `redis`: ficam em uma rede interna do Docker, sem acesso externo. O Redis exige senha.
 
-Nesse modo o Swagger e o Actuator não ficam expostos pelo Nginx. O `COOKIE_SECURE` vem como `false` no `.env.example` porque o compose local roda em HTTP; em produção com HTTPS mude para `true`.
+Nesse modo o Swagger e o Actuator não ficam expostos pelo Nginx. O `.env.example` traz `COOKIE_SECURE=false` e `SEED_ENABLED=false` para o compose local em HTTP; o override de produção (`docker-compose.prod.yml`) usa `COOKIE_SECURE=true` e `SEED_ENABLED=false` por padrão.
 
-Contas criadas pelo seed (com `SEED_ENABLED=true`):
+Contas criadas pelo seed (apenas com `SEED_ENABLED=true`):
 
 | Perfil | E-mail | Senha |
 |--------|--------|-------|
@@ -258,16 +264,20 @@ As principais estão no `.env.example`:
 |----------|----------------|
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Credenciais do banco usadas pelo compose |
 | `REDIS_PASSWORD` | Senha do Redis |
+| `MFA_ENCRYPTION_KEY` | Chave AES-256 (Base64 de 32 bytes, `openssl rand -base64 32`) que cifra os segredos TOTP em repouso; obrigatória no profile `prod` |
 | `JWT_PRIVATE_KEY` | Chave privada RSA (PKCS#8, Base64 ou PEM) usada para assinar os access tokens com RS256 (obrigatória em produção) |
+| `JWT_KEY_ID`, `JWT_PREVIOUS_PRIVATE_KEY`, `JWT_PREVIOUS_KEY_ID` | `kid` ativo e chave anterior opcional para rotação publicada no JWKS |
 | `JWT_EXPIRATION_MS` | Validade do access token (padrão 15 min) |
 | `JWT_REFRESH_EXPIRATION_MS` | Validade do refresh token (padrão 7 dias) |
-| `COOKIE_SECURE` | Flag `Secure` do cookie de refresh (`true` com HTTPS) |
+| `COOKIE_SECURE` | Flag `Secure` do cookie de refresh (`true` no override de produção; `false` só no compose local HTTP) |
 | `CORS_ALLOWED_ORIGINS` | Origens permitidas, separadas por vírgula (obrigatória em produção; `*` é rejeitado) |
 | `RATE_LIMIT_ENABLED`, `AUTH_RATE_LIMIT` | Rate limit por IP nos endpoints de autenticação (padrão: 20 req/min) |
 | `RATE_LIMIT_BACKEND` | Backend do rate limit: `redis` (Bucket4j distribuído, padrão em prod) ou `memory` |
-| `SEED_ENABLED` | Cria os dados de demonstração (padrão `true` em dev, `false` em prod) |
+| `SEED_ENABLED` | Cria os dados de demonstração; padrão `false` no compose e no profile `prod` (opt-in para demo local) |
 | `SWAGGER_ENABLED` | Expõe Swagger/OpenAPI no profile `prod` (padrão `false`) |
+| `METRICS_SCRAPE_ENABLED` | Expõe `/actuator/prometheus` sem autenticação para o Prometheus (opt-in, usado só no compose de observabilidade) |
 | `WEB_PORT` | Porta pública do frontend no compose (padrão `8080`) |
+| `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_PORT`, `ALERTMANAGER_PORT` | Acesso e portas locais (bind em `127.0.0.1`) do Grafana e do Alertmanager; senha obrigatória |
 | `IMAGE_PREFIX`, `IMAGE_TAG` | Prefixo e tag das imagens usados pelo `docker-compose.prod.yml` |
 
 ## Endpoints principais
@@ -276,12 +286,15 @@ Legenda: público, autenticado (Bearer) ou admin.
 
 | Método | Rota | Acesso | Descrição |
 |--------|------|--------|-----------|
+| `GET` | `/api/v1/auth/csrf` | público | Bootstrap do cookie CSRF (`XSRF-TOKEN`) para mutações |
 | `POST` | `/api/v1/auth/register` | público | Cria conta de cliente e inicia a sessão |
-| `POST` | `/api/v1/auth/login` | público | Autentica e inicia a sessão |
+| `POST` | `/api/v1/auth/login` | público | Autentica e inicia a sessão (ou devolve `202` com desafio MFA) |
 | `POST` | `/api/v1/auth/refresh` | cookie | Gera novo access token e rotaciona o refresh token |
 | `POST` | `/api/v1/auth/logout` | cookie | Revoga a sessão e limpa o cookie |
 | `GET` | `/.well-known/jwks.json` | público | Chaves públicas RS256 (JWKS) para validação externa |
-| `POST` | `/api/v1/auth/mfa/enroll`, `/api/v1/auth/mfa/confirm` | admin | Cadastra e ativa o MFA (TOTP) |
+| `POST` | `/api/v1/auth/mfa/enroll`, `/api/v1/auth/mfa/confirm` | admin | Inicia e ativa o MFA (TOTP) do administrador |
+| `GET` | `/api/v1/auth/mfa/status` | admin | Informa se o MFA está ativo para o administrador |
+| `POST` | `/api/v1/auth/mfa/disable` | admin | Desativa o MFA (exige senha atual e código TOTP recente) |
 | `POST` | `/api/v1/auth/mfa/verify` | token de desafio | Conclui o login com o segundo fator |
 | `GET` | `/api/v1/categories`, `/api/v1/categories/{id}` | público | Consulta categorias |
 | `POST/PUT/DELETE` | `/api/v1/categories/**` | admin | Gerencia categorias |
@@ -306,17 +319,18 @@ cd ecommerce-api
 ./mvnw -B verify
 ```
 
-Isso compila, roda os testes e gera o relatório de cobertura do JaCoCo em `target/site/jacoco/`. O `verify` também aplica um **gate de cobertura** mínimo (70% linhas, 40% branches e 60% métodos), falhando o build se o limite não for atingido. A suíte cobre os services (produto, pedido, refresh token, JWT), o fluxo completo de compra e cenários de segurança com MockMvc: 401/403 em JSON, headers, CORS, CSRF (bootstrap, rejeição sem token e token divergente), cookies, rotação e reuso de refresh token, RBAC, validação de senha e rate limiting. O teste com PostgreSQL real via Testcontainers é pulado automaticamente se o Docker não estiver disponível.
+Isso compila, roda os testes e gera o relatório de cobertura do JaCoCo em `target/site/jacoco/`. O `verify` também aplica um **gate de cobertura** mínimo (70% linhas, 40% branches e 60% métodos), falhando o build se o limite não for atingido. A suíte cobre os services (produto, categoria, pedido, refresh token, JWT, MFA/TOTP), o fluxo completo de compra (incluindo carrinho), cifragem do segredo TOTP, rate limit Redis/Bucket4j, concorrência na rotação de refresh tokens e cenários de segurança com MockMvc: 401/403 em JSON, headers, CORS, CSRF (bootstrap, rejeição sem token e token divergente), cookies, rotação e reuso de refresh token, RBAC, validação de senha, fluxo MFA (enroll → confirm → login 202 → verify → auditoria), desativação de MFA e rate limiting. O teste com PostgreSQL real via Testcontainers é pulado automaticamente se o Docker não estiver disponível.
 
 Frontend:
 
 ```bash
 cd frontend
+npm run format:check
 npm run build
 npm test -- --watch=false
 ```
 
-Os testes unitários usam **Vitest + jsdom com cobertura V8** e aplicam **gate de cobertura** no `angular.json` (85% statements, 80% branches, 80% functions e 85% lines), cobrindo stores, guards, interceptor, serviços, utils, shared components e páginas principais. O relatório fica em `frontend/coverage/`.
+Os testes unitários usam **Vitest + jsdom com cobertura V8** e aplicam **gate de cobertura** no `angular.json` (85% statements, 80% branches, 80% functions e 85% lines), cobrindo stores, guards, interceptor, serviços, utils, shared components e páginas principais (incluindo o desafio MFA no login e a tela administrativa de MFA). O relatório fica em `frontend/coverage/`. A formatação é verificada com **Prettier** (`npm run format:check`).
 
 Jornadas críticas são validadas com **Playwright** contra a stack completa (Nginx + API + PostgreSQL + Redis). Para rodar localmente:
 
@@ -357,19 +371,21 @@ As métricas Micrometer são expostas em `GET /actuator/prometheus` (por padrão
 docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d
 ```
 
-O override ativa `METRICS_SCRAPE_ENABLED=true` (o endpoint de métricas fica acessível **apenas na rede interna**; o Nginx continua bloqueando `/actuator/` externamente) e adiciona:
+O override ativa `METRICS_SCRAPE_ENABLED=true` (o endpoint de métricas fica acessível **apenas na rede interna**; o Nginx continua bloqueando `/actuator/` externamente) e adiciona, com portas publicadas somente em `127.0.0.1`:
 
 - **Prometheus** raspando `api:8080/actuator/prometheus` a cada 15s;
 - **Alertmanager** em <http://localhost:9093>, recebendo as regras de alerta do Prometheus (`ApiDown`, `HighAuthFailureRate`, `High5xxRate`, `HighLatency`, `HighHeapUsage`);
-- **Grafana** em <http://localhost:3000> (`admin`/`admin`), com datasources (Prometheus e Alertmanager) e o dashboard *E-commerce API* já provisionados.
+- **Grafana** em <http://localhost:3000>, com credenciais definidas por `GRAFANA_ADMIN_USER`/`GRAFANA_ADMIN_PASSWORD` no `.env` (senha obrigatória, sem default `admin`), datasources (Prometheus e Alertmanager) e o dashboard *E-commerce API* já provisionados.
 
 Métricas de negócio expostas: `ecommerce_orders_created_total`, `ecommerce_payments_processed_total`, `ecommerce_orders_status_changes_total` (com rótulos `from`/`to`) e `ecommerce_auth_attempts_total` (com rótulo `result`).
+
+Por padrão o Alertmanager usa um receiver vazio (os alertas apenas aparecem na UI). Para notificações reais (webhook), veja o exemplo e as instruções em [`observability/README.md`](observability/README.md).
 
 ## CI e segurança
 
 Os workflows ficam em `.github/workflows/`:
 
-- `ci.yml`: roda backend (`./mvnw -B verify` com testes, gate de cobertura JaCoCo e upload dos relatórios), frontend (`npm ci`, build, testes unitários com gate de cobertura e upload do relatório), build das duas imagens Docker e um job **E2E** que sobe a stack completa com Docker Compose, executa o Playwright no Chromium e publica relatórios, traces e logs da stack em caso de falha.
+- `ci.yml`: roda backend (`./mvnw -B verify` com testes, gate de cobertura JaCoCo e upload dos relatórios), frontend (`npm ci`, verificação de formatação com Prettier, build, testes unitários com gate de cobertura e upload do relatório), build das duas imagens Docker e um job **E2E** que sobe a stack completa com Docker Compose, executa o Playwright no Chromium e publica relatórios, traces e logs da stack em caso de falha.
 - `release.yml`: publica as imagens da API e do frontend no GHCR com tags `edge`, `latest`, `X.Y.Z` e `sha-<commit>`, anexa SBOM SPDX e provenance SLSA, assina cada imagem com **cosign (keyless)**, roda um smoke test com as imagens publicadas e oferece um job de deploy manual via SSH (habilitado por `DEPLOY_ENABLED`).
 - `security.yml`: CodeQL (Java e TypeScript), Trivy no repositório e nas imagens, Gitleaks para procurar segredos no histórico, dependency review em pull requests e um job **DAST** que sobe a stack e roda o **OWASP ZAP baseline** contra ela.
 - `dependabot.yml`: atualizações semanais de Maven, npm, GitHub Actions, imagens Docker e arquivos Compose.

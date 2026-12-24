@@ -2,7 +2,7 @@
 
 API REST de e-commerce desenvolvida com **Java 21** e **Spring Boot 4**, pensada como projeto de portfólio para demonstrar as práticas e tecnologias mais exigidas no mercado backend Java atual.
 
-O projeto é um **monólito modular** com arquitetura em camadas, segurança com access token JWT de curta duração + refresh token rotativo em cookie `HttpOnly`, rate limiting no login, persistência com PostgreSQL + Flyway, cache com Redis, documentação interativa com Swagger/OpenAPI, métricas no Prometheus, testes unitários e de integração (H2 e Testcontainers), Docker multi-stage e pipelines de CI e segurança no GitHub Actions.
+O projeto é um **monólito modular** com arquitetura em camadas, segurança com access token JWT de curta duração + refresh token rotativo em cookie `HttpOnly`, MFA (TOTP) para administradores, trilha de auditoria persistente, rate limiting no login, persistência com PostgreSQL + Flyway, cache com Redis, documentação interativa com Swagger/OpenAPI, métricas no Prometheus, testes unitários e de integração (H2 e Testcontainers), Docker multi-stage e pipelines de CI e segurança no GitHub Actions.
 
 > 🔐 Modelo de ameaças, controles detalhados e mapeamentos OWASP (Top 10 2025, API Security Top 10 2023 e ASVS 5.0): [`../docs/SECURITY.md`](../docs/SECURITY.md)
 
@@ -14,7 +14,7 @@ O projeto é um **monólito modular** com arquitetura em camadas, segurança com
 |-----------|------------|
 | Linguagem | Java 21 (Records, Switch Expressions, Text Blocks) |
 | Framework | Spring Boot 4.2 / Spring Framework 7 |
-| Segurança | Spring Security 7 + JWT de acesso (jjwt 0.13) + refresh tokens opacos com rotação + BCrypt (custo 12) + rate limiting |
+| Segurança | Spring Security 7 + JWT de acesso RS256 com JWKS (jjwt 0.13) + refresh tokens opacos com rotação atômica + BCrypt (custo 12) + MFA (TOTP) + trilha de auditoria + rate limiting |
 | Persistência | Spring Data JPA / Hibernate 7 |
 | Banco de dados | PostgreSQL 17 |
 | Migrations | Flyway |
@@ -39,11 +39,14 @@ com.portfolio.ecommerce
 ├── EcommerceApiApplication
 ├── config/                 # Segurança, propriedades (JWT/security), OpenAPI, seed de dados
 ├── common/                 # BaseEntity, exceções, handler global, DTOs de resposta (ApiError + requestId)
-├── security/               # Usuários, roles, JWT, autenticação, refresh tokens e filtros
+├── security/               # Usuários, roles, JWT/JWKS, autenticação, refresh tokens, MFA, auditoria e filtros
 │   ├── auth/               # AuthController, AuthService, cookie de refresh
+│   ├── audit/              # AuditLog e AuditLogService (trilha persistente)
 │   ├── filter/             # RequestIdFilter, SecurityHeadersFilter, AuthRateLimitFilter
-│   ├── jwt/
-│   ├── token/              # RefreshToken, repository, service (rotação + detecção de reuso)
+│   ├── jwt/                # JwtService, JwksController, rotação de chaves
+│   ├── mfa/                # MfaController/Service, TotpService, TotpSecretCipher (AES-256-GCM)
+│   ├── ratelimit/          # RateLimiter em memória e Redis/Bucket4j
+│   ├── token/              # RefreshToken, repository, service (rotação atômica + detecção de reuso)
 │   └── user/
 ├── observability/          # Métricas de negócio (Micrometer)
 ├── catalog/                # Catálogo de produtos
@@ -60,14 +63,16 @@ Boas práticas aplicadas:
 - **Camadas bem definidas**: Controller → Service → Repository, com DTOs separados das entidades JPA.
 - **Tratamento global de exceções** com payload de erro consistente (`ApiError`) incluindo `requestId`, validação de campos e sem vazamento de stacktrace.
 - **RBAC** (`ADMIN` / `CUSTOMER`) com `@PreAuthorize` e regras no `SecurityFilterChain`.
-- **Access token JWT de curta duração** (15 min, com `iss` e `jti`) validado por filtro customizado (`OncePerRequestFilter`).
-- **Refresh tokens opacos** (256 bits, hash SHA-256 no banco) em cookie `HttpOnly`/`SameSite=Strict`/`Path=/api/v1/auth`/`Secure` em produção, com **rotação** e **detecção de reuso** (revoga todas as sessões do usuário).
-- **Rate limiting** por IP em `/api/v1/auth/**` (HTTP 429 + `Retry-After`) e **CORS com allowlist** explícita (wildcard rejeitado no startup).
+- **Access token JWT de curta duração** (15 min, com `iss` e `jti`) validado por filtro customizado (`OncePerRequestFilter`), com **JWKS** (`/.well-known/jwks.json`) e rotação de chaves via `kid`/chave anterior.
+- **Refresh tokens opacos** (256 bits, hash SHA-256 no banco) em cookie `HttpOnly`/`SameSite=Strict`/`Path=/api/v1/auth`/`Secure` em produção, com **rotação atômica** (`UPDATE` condicional) e **detecção de reuso** (revoga todas as sessões do usuário).
+- **MFA (TOTP) para administradores**: enroll/confirm/status/disable, desafio de login com token curto, segredo cifrado em repouso com **AES-256-GCM** (`MFA_ENCRYPTION_KEY`) e **anti-replay** por último passo de tempo aceito (`totp_last_used_step`).
+- **Trilha de auditoria persistente** (`audit_log`) para eventos de autenticação e MFA, gravada em transação `REQUIRES_NEW`.
+- **Rate limiting** por IP em `/api/v1/auth/**` (HTTP 429 + `Retry-After`) com backend em memória ou distribuído no Redis (Bucket4j) e **CORS com allowlist** explícita (wildcard rejeitado no startup).
 - **Headers de segurança** (CSP, HSTS, X-Frame-Options, Referrer-Policy, Permissions-Policy, nosniff) e erros 401/403 em JSON.
 - **Senhas com BCrypt (custo 12)** e nunca retornadas nas respostas; política de senha no cadastro (8–100 caracteres, letra + número).
-- **Concorrência** no estoque via `@Version` (optimistic locking).
+- **Concorrência** com `@Version` (optimistic locking) em `Product` (estoque) e `Order` (evita processamento duplicado).
 - **Transações** explícitas com `@Transactional`.
-- **Cache** de leituras de catálogo com Spring Cache + Redis.
+- **Cache** de leituras de catálogo com Spring Cache + Redis, com eviction após checkout e mudança de status.
 - **Paginação e filtros** com JPA Specifications e `Pageable`.
 - **Migrations** versionadas com Flyway (`ddl-auto=validate`).
 - **Eventos de domínio** em processo (preparados para evoluir para RabbitMQ/Kafka).
@@ -79,9 +84,12 @@ Boas práticas aplicadas:
 ## ✨ Funcionalidades
 
 - Cadastro e login de usuários com emissão de access token JWT + refresh token em cookie `HttpOnly`
-- Renovação de sessão (`POST /api/v1/auth/refresh`) com rotação de refresh token e detecção de reuso
+- Renovação de sessão (`POST /api/v1/auth/refresh`) com rotação atômica de refresh token e detecção de reuso
 - Logout com revogação do refresh token no servidor
 - Perfis `ADMIN` e `CUSTOMER`
+- MFA (TOTP) opcional para administradores: cadastro, confirmação, verificação no login, consulta de status e desativação
+- Trilha de auditoria persistente de eventos de autenticação e MFA
+- Chaves públicas JWKS em `/.well-known/jwks.json` com suporte a rotação de chaves
 - CRUD de categorias (admin) e listagem pública
 - CRUD de produtos (admin), busca paginada com filtro por categoria e nome
 - Carrinho de compras por usuário (adicionar, atualizar quantidade, remover, limpar)
@@ -90,11 +98,11 @@ Boas práticas aplicadas:
 - Pagamento simulado de pedidos pendentes
 - Transição de status de pedido com validação de fluxo (admin)
 - Reposição de estoque ao cancelar pedido
-- Cache de catálogo no Redis
-- Seed automático de usuários e dados de catálogo
+- Cache de catálogo no Redis com eviction após alterações de estoque/pedido
+- Seed automático de usuários e dados de catálogo (opt-in via `SEED_ENABLED`)
 - Health check via Actuator e métricas Prometheus (HTTP + negócio) protegidas para `ADMIN`
 - Estatísticas de inventário para administradores (`GET /api/v1/products/stats`)
-- Profile `prod` fail-fast (sem segredos default), Swagger/seed desligados por padrão e cookies `Secure`
+- Profile `prod` fail-fast (sem segredos default), Swagger e seed desligados por padrão e cookies `Secure`
 
 ---
 
@@ -154,7 +162,7 @@ Depois rode a aplicação:
 
 ## 🔐 Credenciais de exemplo (seed)
 
-Criadas automaticamente no primeiro start (controlado por `SEED_ENABLED`):
+Criadas automaticamente no primeiro start quando `SEED_ENABLED=true` (no profile `prod` o padrão é `false`; habilite apenas em demo/local):
 
 | Perfil | E-mail | Senha |
 |--------|--------|-------|
@@ -182,15 +190,18 @@ Criadas automaticamente no primeiro start (controlado por `SEED_ENABLED`):
 | `JWT_EXPIRATION_MS` | `900000` | Validade do access token em ms (15 min) |
 | `JWT_REFRESH_EXPIRATION_MS` | `604800000` | Validade do refresh token em ms (7 dias) |
 | `JWT_ISSUER` | `ecommerce-api` | Issuer validado nos JWTs |
+| `MFA_ENCRYPTION_KEY` | vazio (chave efêmera em dev) | Chave AES-256 (Base64 de 32 bytes) para cifrar o segredo TOTP em repouso; **obrigatória** no profile `prod` |
 | `COOKIE_SECURE` | `false` (dev) / `true` (prod) | Flag `Secure` do cookie de refresh |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` (dev) / **obrigatório** (prod) | Origens permitidas (lista separada por vírgula; `*` é rejeitado) |
 | `RATE_LIMIT_ENABLED` | `true` | Habilita o rate limiting em `/api/v1/auth/**` |
 | `AUTH_RATE_LIMIT` | `20` | Máximo de requisições de autenticação por minuto por IP |
+| `RATE_LIMIT_BACKEND` | `memory` (dev) / `redis` (prod) | Backend do rate limit: `redis` (Bucket4j distribuído) ou `memory` |
+| `METRICS_SCRAPE_ENABLED` | `false` | Expõe `/actuator/prometheus` sem autenticação para o Prometheus (somente em rede interna) |
 | `TRUST_FORWARDED_FOR` | `false` (dev) / `true` (prod) | Usa `X-Forwarded-For` para identificar o cliente (somente atrás de proxy confiável) |
 | `SEED_ENABLED` | `true` (dev) / `false` (prod) | Habilita o seed de usuários |
 | `SWAGGER_ENABLED` | `false` (prod) | Habilita Swagger UI / OpenAPI em produção |
 
-> O profile `prod` (`SPRING_PROFILES_ACTIVE=prod`) exige `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`, `JWT_PRIVATE_KEY` e `CORS_ALLOWED_ORIGINS`; sem eles a aplicação **não inicia**.
+> O profile `prod` (`SPRING_PROFILES_ACTIVE=prod`) exige `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`, `JWT_PRIVATE_KEY`, `MFA_ENCRYPTION_KEY` e `CORS_ALLOWED_ORIGINS`; sem eles a aplicação **não inicia**.
 
 ---
 
@@ -202,10 +213,17 @@ Legenda: 🔓 público · 🔒 autenticado · 👑 admin
 
 | Método | Rota | Acesso | Descrição |
 |--------|------|--------|-----------|
+| `GET` | `/api/v1/auth/csrf` | 🔓 | Bootstrap do cookie CSRF (`XSRF-TOKEN`) para mutações |
 | `POST` | `/api/v1/auth/register` | 🔓 | Registra um cliente, retorna access token e define o cookie de refresh |
-| `POST` | `/api/v1/auth/login` | 🔓 | Autentica, retorna access token e define o cookie de refresh |
+| `POST` | `/api/v1/auth/login` | 🔓 | Autentica, retorna access token e define o cookie de refresh (ou `202` com desafio MFA) |
 | `POST` | `/api/v1/auth/refresh` | 🍪 | Rotaciona o refresh token (cookie) e retorna novo access token |
 | `POST` | `/api/v1/auth/logout` | 🍪 | Revoga o refresh token e limpa o cookie |
+| `GET` | `/.well-known/jwks.json` | 🔓 | Chaves públicas RS256 (JWKS) para validação externa |
+| `POST` | `/api/v1/auth/mfa/enroll` | 👑 | Inicia o cadastro de MFA (segredo base32 + URI `otpauth://`) |
+| `POST` | `/api/v1/auth/mfa/confirm` | 👑 | Confirma um código TOTP e ativa o MFA |
+| `GET` | `/api/v1/auth/mfa/status` | 👑 | Informa se o MFA está ativo |
+| `POST` | `/api/v1/auth/mfa/disable` | 👑 | Desativa o MFA (senha atual + código TOTP recente) |
+| `POST` | `/api/v1/auth/mfa/verify` | 🔓 (token de desafio) | Conclui o login com o segundo fator e retorna os tokens |
 
 ### Categorias
 
@@ -324,11 +342,12 @@ O `verify` compila, roda toda a suíte, gera o relatório de cobertura do **JaCo
 
 A suíte é composta por:
 
-- **Testes unitários** (JUnit 5 + Mockito): `JwtService` (issuer, expiração, segredo fraco), `RefreshTokenService` (hash, rotação, reuso, expiração), `ProductService`, `OrderService`
-- **Testes de integração de segurança** via MockMvc (`SecurityIntegrationTest`, `AuthRateLimitIntegrationTest`): 401/403 em JSON, headers de segurança, `X-Request-Id`, CORS allowlist, RBAC, cookie `HttpOnly`/`SameSite=Strict`/`Path`, rotação/revogação de refresh token, senha fraca, sort inválido e 429 com `Retry-After`
+- **Testes unitários** (JUnit 5 + Mockito): `JwtService` (issuer, expiração, segredo fraco, JWKS/rotação), `RefreshTokenService` (hash, rotação, reuso, expiração, logout, purge, corrida), `TotpService`/`TotpSecretCipher`/`MfaService` (TOTP, anti-replay, cifragem, enroll/confirm/verify/disable), `CategoryService`, `ProductService`, `OrderService` e `RedisBucket4jRateLimiter`
+- **Testes de integração de segurança** via MockMvc (`SecurityIntegrationTest`, `AuthRateLimitIntegrationTest`, `MfaIntegrationTest`): 401/403 em JSON, headers de segurança, `X-Request-Id`, CORS allowlist, RBAC, cookie `HttpOnly`/`SameSite=Strict`/`Path`, rotação/revogação de refresh token, senha fraca, sort inválido, 429 com `Retry-After` e fluxo MFA completo com auditoria
+- **Testes de concorrência** (`RefreshTokenConcurrencyIntegrationTest`): duas threads usando o mesmo refresh token garantem uma única rotação válida
 - **Teste de integração** com H2 em modo PostgreSQL (`@SpringBootTest`): valida Flyway, mapeamento JPA (`validate`), Spring Security beans, cache e o fluxo completo de compra
 - **Teste de integração com PostgreSQL real** via Testcontainers (`PostgresTestcontainersTest`): executa as migrations no Postgres. É **ignorado automaticamente** se o Docker não estiver disponível (roda normalmente no CI)
-- **Cobertura** gerada pelo JaCoCo em `target/site/jacoco/`, com gate verificando os mínimos no `verify`
+- **Cobertura** gerada pelo JaCoCo em `target/site/jacoco/`, com gate verificando os mínimos no `verify` (70% linhas, 40% branches e 60% métodos)
 
 ---
 
@@ -347,19 +366,18 @@ docker run -p 8080:8080 \
 
 ## 🔁 CI/CD
 
-No repositório raiz, `.github/workflows/ci.yml` executa em cada push/PR para `main`: backend com `./mvnw -B verify` (testes + gate JaCoCo + relatórios), frontend com build e testes unitários (gate de cobertura V8 + relatório), build das imagens Docker e um job **E2E** que sobe a stack completa via Docker Compose e executa o Playwright (publicando relatórios, traces e logs em falha). O `.github/workflows/security.yml` roda CodeQL, Trivy, Gitleaks e dependency review. O workflow legado em `ecommerce-api/.github/workflows/ci.yml` é mantido para builds isolados da API.
+No repositório raiz, `.github/workflows/ci.yml` executa em cada push/PR para `main`: backend com `./mvnw -B verify` (testes + gate JaCoCo + relatórios), frontend com verificação de formatação (Prettier), build e testes unitários (gate de cobertura V8 + relatório), build das imagens Docker e um job **E2E** que sobe a stack completa via Docker Compose e executa o Playwright (publicando relatórios, traces e logs em falha). O `.github/workflows/security.yml` roda CodeQL, Trivy, Gitleaks, dependency review e DAST (OWASP ZAP baseline); o `.github/workflows/release.yml` publica as imagens no GHCR com SBOM, provenance e assinatura cosign. O antigo workflow em `ecommerce-api/.github` (que nunca era executado pelo GitHub) foi removido.
 
 ---
 
 ## 📈 Possíveis evoluções
 
 - Mensageria assíncrona com RabbitMQ/Kafka para eventos de pedido e pagamento
-- JWT com chaves assimétricas (RS256/ES256) e rotação via JWKS
-- Rate limiting distribuído com Redis/Bucket4j (o atual é em memória, por instância)
-- MFA/TOTP para administradores e trilha de auditoria persistente
-- Testes de contrato, carga (Gatling/k6) e DAST (OWASP ZAP) no CI
-- Observabilidade com Prometheus + Grafana e alertas
-- Deploy automatizado (AWS ECS / Kubernetes) com HTTPS obrigatório e pipeline de CD
+- Recuperação de MFA por e-mail/códigos de backup e política de MFA obrigatória para administradores
+- Bloqueio progressivo de conta/CAPTCHA após tentativas repetidas (além do rate limit)
+- Notificações reais do Alertmanager (webhook/Slack/e-mail) e tracing distribuído OpenTelemetry
+- Testes de contrato, carga (Gatling/k6) e ampliação do DAST autenticado
+- Deploy automatizado (AWS ECS / Kubernetes) com TLS gerenciado e progressive delivery
 
 ---
 
