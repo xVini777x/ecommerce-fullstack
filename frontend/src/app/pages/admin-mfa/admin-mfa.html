@@ -1,0 +1,231 @@
+<section class="relative overflow-hidden bg-slate-950 text-white">
+  <div
+    class="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-indigo-600/40 blur-3xl"
+  ></div>
+  <div
+    class="pointer-events-none absolute -bottom-32 left-1/3 h-72 w-72 rounded-full bg-fuchsia-600/25 blur-3xl"
+  ></div>
+
+  <div class="container-page relative py-10 lg:py-12">
+    <nav
+      class="flex items-center gap-2 text-xs font-semibold text-slate-400"
+      aria-label="Breadcrumb"
+    >
+      <a routerLink="/" class="transition hover:text-white">Início</a>
+      <span>/</span>
+      <a routerLink="/admin/produtos" class="transition hover:text-white">Admin</a>
+      <span>/</span>
+      <span class="text-slate-200">Segurança</span>
+    </nav>
+
+    <div class="mt-4 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+      <div>
+        <span class="chip border border-white/10 bg-white/10 text-indigo-200">
+          <ng-icon name="lucideShieldCheck" size="13" />
+          Painel administrativo
+        </span>
+        <h1 class="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
+          Autenticação em <span class="text-gradient">duas etapas</span>
+        </h1>
+        <p class="mt-3 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base">
+          Ative o MFA (TOTP) para exigir um código gerado no aplicativo autenticador a cada novo
+          login.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <a
+          routerLink="/admin/produtos"
+          class="btn border border-white/15 bg-white/10 text-white backdrop-blur hover:bg-white/20"
+        >
+          <ng-icon name="lucideArrowLeft" size="16" />
+          Gerenciar produtos
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="bg-slate-50 py-10 lg:py-12">
+  <div class="container-page max-w-2xl">
+    @if (loading()) {
+      <div class="card flex items-center gap-3 p-6 text-sm font-semibold text-slate-600">
+        <ng-icon name="lucideLoaderCircle" size="18" class="animate-spin text-indigo-600" />
+        Carregando configuração de MFA...
+      </div>
+    } @else if (enabled()) {
+      <div class="card p-6 sm:p-8">
+        <div class="flex items-center gap-3">
+          <span
+            class="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600"
+          >
+            <ng-icon name="lucideShieldCheck" size="22" />
+          </span>
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">MFA ativado</h2>
+            <p class="text-sm text-slate-500">
+              Sua conta exige um código TOTP além da senha em cada login.
+            </p>
+          </div>
+        </div>
+
+        <form
+          class="mt-6 space-y-4 border-t border-slate-100 pt-6"
+          [formGroup]="disableForm"
+          (ngSubmit)="disable()"
+          novalidate
+        >
+          <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-500">
+            Desativar MFA
+          </h3>
+          <p class="text-sm text-slate-500">
+            Confirme sua senha atual e um código TOTP recente para desativar o segundo fator.
+          </p>
+
+          <div>
+            <label for="mfa-disable-password" class="label">Senha atual</label>
+            <input
+              id="mfa-disable-password"
+              type="password"
+              autocomplete="current-password"
+              class="input"
+              formControlName="password"
+            />
+            @if (disableForm.controls.password.touched && disableForm.controls.password.invalid) {
+              <p class="field-error">Informe sua senha.</p>
+            }
+          </div>
+
+          <div>
+            <label for="mfa-disable-code" class="label">Código TOTP</label>
+            <input
+              id="mfa-disable-code"
+              type="text"
+              inputmode="numeric"
+              maxlength="6"
+              autocomplete="one-time-code"
+              placeholder="000000"
+              class="input tracking-[0.4em]"
+              formControlName="code"
+            />
+            @if (disableForm.controls.code.touched && disableForm.controls.code.invalid) {
+              <p class="field-error">Informe o código de 6 dígitos do autenticador.</p>
+            }
+          </div>
+
+          <button type="submit" class="btn btn-outline w-full" [disabled]="busy()">
+            @if (busy()) {
+              <ng-icon name="lucideLoaderCircle" size="17" class="animate-spin" />
+              Desativando...
+            } @else {
+              <ng-icon name="lucideLock" size="17" />
+              Desativar MFA
+            }
+          </button>
+        </form>
+      </div>
+    } @else if (enrollment(); as data) {
+      <div class="card p-6 sm:p-8">
+        <div class="flex items-center gap-3">
+          <span
+            class="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600"
+          >
+            <ng-icon name="lucideShieldCheck" size="22" />
+          </span>
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">Configurar autenticador</h2>
+            <p class="text-sm text-slate-500">
+              Adicione a chave abaixo ao seu aplicativo TOTP e confirme com um código.
+            </p>
+          </div>
+        </div>
+
+        <div class="mt-6 space-y-4 border-t border-slate-100 pt-6">
+          <div>
+            <p class="label">Chave secreta</p>
+            <code
+              class="block break-all rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-mono text-sm font-semibold text-slate-800"
+              >{{ data.secret }}</code
+            >
+          </div>
+          <div>
+            <p class="label">URI otpauth</p>
+            <code
+              class="block break-all rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-mono text-xs text-slate-600"
+              >{{ data.otpauthUri }}</code
+            >
+          </div>
+        </div>
+
+        <form class="mt-6 space-y-4" [formGroup]="confirmForm" (ngSubmit)="confirm()" novalidate>
+          <div>
+            <label for="mfa-confirm-code" class="label">Código de verificação</label>
+            <input
+              id="mfa-confirm-code"
+              type="text"
+              inputmode="numeric"
+              maxlength="6"
+              autocomplete="one-time-code"
+              placeholder="000000"
+              class="input tracking-[0.4em]"
+              formControlName="code"
+            />
+            @if (confirmForm.controls.code.touched && confirmForm.controls.code.invalid) {
+              <p class="field-error">Informe o código de 6 dígitos do autenticador.</p>
+            }
+          </div>
+
+          <div class="flex flex-col gap-2 sm:flex-row">
+            <button type="submit" class="btn btn-primary flex-1" [disabled]="busy()">
+              @if (busy()) {
+                <ng-icon name="lucideLoaderCircle" size="17" class="animate-spin" />
+                Ativando...
+              } @else {
+                Confirmar e ativar
+              }
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost"
+              [disabled]="busy()"
+              (click)="cancelEnroll()"
+            >
+              Cancelar
+            </button>
+          </div>
+        </form>
+      </div>
+    } @else {
+      <div class="card p-6 sm:p-8">
+        <div class="flex items-center gap-3">
+          <span
+            class="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-50 text-amber-600"
+          >
+            <ng-icon name="lucideShieldCheck" size="22" />
+          </span>
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">MFA desativado</h2>
+            <p class="text-sm text-slate-500">
+              Proteja sua conta administrativa exigindo um segundo fator no login.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          class="btn btn-primary mt-6 w-full"
+          [disabled]="busy()"
+          (click)="startEnroll()"
+        >
+          @if (busy()) {
+            <ng-icon name="lucideLoaderCircle" size="17" class="animate-spin" />
+            Iniciando...
+          } @else {
+            <ng-icon name="lucideSparkles" size="17" />
+            Iniciar cadastro de MFA
+          }
+        </button>
+      </div>
+    }
+  </div>
+</section>

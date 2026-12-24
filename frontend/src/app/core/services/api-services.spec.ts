@@ -66,6 +66,38 @@ describe('API services', () => {
     expect(logoutReq.request.method).toBe('POST');
     expect(logoutReq.request.withCredentials).toBe(true);
     logoutReq.flush(null);
+
+    const mfaChallenge = { mfaToken: 'challenge', code: '123456' };
+    authApi.verifyMfa(mfaChallenge).subscribe();
+    const verifyReq = http.expectOne(`${environment.apiUrl}/auth/mfa/verify`);
+    expect(verifyReq.request.method).toBe('POST');
+    expect(verifyReq.request.body).toEqual(mfaChallenge);
+    expect(verifyReq.request.withCredentials).toBe(true);
+    verifyReq.flush({});
+
+    authApi.enrollMfa().subscribe();
+    const enrollReq = http.expectOne(`${environment.apiUrl}/auth/mfa/enroll`);
+    expect(enrollReq.request.method).toBe('POST');
+    expect(enrollReq.request.withCredentials).toBe(true);
+    enrollReq.flush({ secret: 'ABC', otpauthUri: 'otpauth://totp/x' });
+
+    authApi.confirmMfa({ code: '123456' }).subscribe();
+    const confirmReq = http.expectOne(`${environment.apiUrl}/auth/mfa/confirm`);
+    expect(confirmReq.request.method).toBe('POST');
+    expect(confirmReq.request.body).toEqual({ code: '123456' });
+    confirmReq.flush(null);
+
+    authApi.disableMfa({ password: 'secret', code: '654321' }).subscribe();
+    const disableReq = http.expectOne(`${environment.apiUrl}/auth/mfa/disable`);
+    expect(disableReq.request.method).toBe('POST');
+    expect(disableReq.request.body).toEqual({ password: 'secret', code: '654321' });
+    disableReq.flush(null);
+
+    authApi.getMfaStatus().subscribe();
+    const statusReq = http.expectOne(`${environment.apiUrl}/auth/mfa/status`);
+    expect(statusReq.request.method).toBe('GET');
+    expect(statusReq.request.withCredentials).toBe(true);
+    statusReq.flush({ enabled: false });
   });
 
   it('builds catalog query params and CRUD requests', () => {
@@ -89,9 +121,7 @@ describe('API services', () => {
         sort: 'price,asc',
       })
       .subscribe();
-    const filtered = http.expectOne(
-      (req) => req.url === `${environment.apiUrl}/products`,
-    );
+    const filtered = http.expectOne((req) => req.url === `${environment.apiUrl}/products`);
     expect(filtered.request.params.get('categoryId')).toBe('2');
     expect(filtered.request.params.get('name')).toBe('notebook');
     expect(filtered.request.params.get('page')).toBe('1');

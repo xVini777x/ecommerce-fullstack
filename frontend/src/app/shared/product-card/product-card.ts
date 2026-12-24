@@ -84,13 +84,9 @@ export class ProductCard {
   private readonly cartStore = inject(CartStore);
 
   protected readonly price = computed(() => formatBRL(this.product().price));
-  protected readonly installment = computed(() =>
-    installments(this.product().price, 12),
-  );
+  protected readonly installment = computed(() => installments(this.product().price, 12));
   protected readonly isPending = computed(
-    () =>
-      this.cartStore.mutating() &&
-      this.cartStore.pendingProductId() === this.product().id,
+    () => this.cartStore.mutating() && this.cartStore.pendingProductId() === this.product().id,
   );
   protected readonly isUnavailable = computed(
     () => this.product().stockQuantity <= 0 || this.isPending(),

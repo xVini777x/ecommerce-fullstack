@@ -9,14 +9,18 @@ export type ProductArtSize = 'sm' | 'md' | 'lg';
   template: `
     <div [class]="wrapperClass()">
       <div class="absolute -right-8 -top-10 h-36 w-36 rounded-full bg-white/25 blur-2xl"></div>
-      <div class="absolute -bottom-12 -left-8 h-40 w-40 rounded-full bg-slate-950/25 blur-2xl"></div>
+      <div
+        class="absolute -bottom-12 -left-8 h-40 w-40 rounded-full bg-slate-950/25 blur-2xl"
+      ></div>
       <div
         class="absolute inset-0 opacity-20"
         style="background-image: radial-gradient(rgba(255,255,255,0.9) 1px, transparent 1px); background-size: 14px 14px;"
       ></div>
       <span [class]="emojiClass()" aria-hidden="true">{{ visual().emoji }}</span>
       @if (showBrand()) {
-        <span class="absolute bottom-3 right-4 text-[10px] font-bold uppercase tracking-[0.24em] text-white/50">
+        <span
+          class="absolute bottom-3 right-4 text-[10px] font-bold uppercase tracking-[0.24em] text-white/50"
+        >
           VNM
         </span>
       }
@@ -28,9 +32,7 @@ export class ProductArt {
   readonly categoryName = input<string | null | undefined>(null);
   readonly size = input<ProductArtSize>('md');
 
-  protected readonly visual = computed(() =>
-    productVisual(this.name(), this.categoryName()),
-  );
+  protected readonly visual = computed(() => productVisual(this.name(), this.categoryName()));
 
   protected readonly wrapperClass = computed(
     () =>

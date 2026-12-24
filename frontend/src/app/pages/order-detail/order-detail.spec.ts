@@ -174,9 +174,7 @@ describe('OrderDetailPage', () => {
     const { component } = render('10');
 
     component.pay();
-    expect(notify.error).toHaveBeenCalledWith(
-      'Não foi possível pagar o pedido: gateway down',
-    );
+    expect(notify.error).toHaveBeenCalledWith('Não foi possível pagar o pedido: gateway down');
 
     component.pay();
     expect(api.pay).toHaveBeenCalledTimes(2);

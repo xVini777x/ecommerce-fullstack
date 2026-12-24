@@ -63,9 +63,14 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       })
     : req;
 
-  const isAuthRequest = request.url.startsWith(`${environment.apiUrl}/auth/`);
   // Auth endpoints handle their own credentials cookie and must never be
-  // retried through the refresh flow.
+  // retried through the refresh flow. The admin MFA management endpoints
+  // (/auth/mfa/enroll, /confirm, /status, /disable) are authenticated and need
+  // the bearer token, while /auth/mfa/verify is part of the login challenge.
+  const authBaseUrl = `${environment.apiUrl}/auth/`;
+  const isMfaAdminRequest =
+    request.url.startsWith(`${authBaseUrl}mfa/`) && !request.url.endsWith('/mfa/verify');
+  const isAuthRequest = request.url.startsWith(authBaseUrl) && !isMfaAdminRequest;
   if (isAuthRequest) {
     return next(request);
   }

@@ -130,8 +130,7 @@ export class HomePage implements OnInit {
         this.swiper.update();
         return;
       }
-      const paginationEl =
-        container.querySelector<HTMLElement>('.swiper-pagination') ?? undefined;
+      const paginationEl = container.querySelector<HTMLElement>('.swiper-pagination') ?? undefined;
       this.swiper = new Swiper(container, {
         modules: [Autoplay, Pagination],
         slidesPerView: 1,

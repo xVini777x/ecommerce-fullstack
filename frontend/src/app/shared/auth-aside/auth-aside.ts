@@ -1,26 +1,25 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import {
-  lucideRefreshCw,
-  lucideShieldCheck,
-  lucideSparkles,
-  lucideTruck,
-} from '@ng-icons/lucide';
+import { lucideRefreshCw, lucideShieldCheck, lucideSparkles, lucideTruck } from '@ng-icons/lucide';
 
 @Component({
   selector: 'app-auth-aside',
   imports: [NgIcon],
-  providers: [
-    provideIcons({ lucideRefreshCw, lucideShieldCheck, lucideSparkles, lucideTruck }),
-  ],
+  providers: [provideIcons({ lucideRefreshCw, lucideShieldCheck, lucideSparkles, lucideTruck })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
       class="relative hidden overflow-hidden rounded-[2.5rem] bg-slate-950 p-10 text-white shadow-2xl shadow-slate-900/25 lg:flex lg:flex-col lg:justify-between"
     >
-      <div class="pointer-events-none absolute -left-24 -top-20 h-72 w-72 rounded-full bg-indigo-600/40 blur-3xl"></div>
-      <div class="pointer-events-none absolute -bottom-24 -right-16 h-80 w-80 rounded-full bg-fuchsia-600/30 blur-3xl"></div>
-      <div class="pointer-events-none absolute inset-0 bg-grid-light [mask-image:linear-gradient(to_bottom,black,transparent_85%)]"></div>
+      <div
+        class="pointer-events-none absolute -left-24 -top-20 h-72 w-72 rounded-full bg-indigo-600/40 blur-3xl"
+      ></div>
+      <div
+        class="pointer-events-none absolute -bottom-24 -right-16 h-80 w-80 rounded-full bg-fuchsia-600/30 blur-3xl"
+      ></div>
+      <div
+        class="pointer-events-none absolute inset-0 bg-grid-light [mask-image:linear-gradient(to_bottom,black,transparent_85%)]"
+      ></div>
 
       <!-- Brand -->
       <div class="relative flex items-center gap-2.5">
@@ -51,7 +50,9 @@ import {
 
         <ul class="mt-8 space-y-4 text-sm">
           <li class="flex items-center gap-3">
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-indigo-200">
+            <span
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-indigo-200"
+            >
               <ng-icon name="lucideTruck" size="18" />
             </span>
             <div>
@@ -60,7 +61,9 @@ import {
             </div>
           </li>
           <li class="flex items-center gap-3">
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-emerald-200">
+            <span
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-emerald-200"
+            >
               <ng-icon name="lucideShieldCheck" size="18" />
             </span>
             <div>
@@ -69,7 +72,9 @@ import {
             </div>
           </li>
           <li class="flex items-center gap-3">
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-fuchsia-200">
+            <span
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-fuchsia-200"
+            >
               <ng-icon name="lucideRefreshCw" size="18" />
             </span>
             <div>
@@ -81,7 +86,9 @@ import {
       </div>
 
       <!-- Footer card -->
-      <div class="relative flex items-center gap-3 rounded-3xl border border-white/10 bg-white/5 p-4 backdrop-blur">
+      <div
+        class="relative flex items-center gap-3 rounded-3xl border border-white/10 bg-white/5 p-4 backdrop-blur"
+      >
         <div
           class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-indigo-500 via-violet-600 to-fuchsia-600 text-2xl shadow-lg"
         >
@@ -101,9 +108,7 @@ export class AuthAside {
   readonly variant = input<'login' | 'register'>('login');
 
   protected readonly heading = computed(() =>
-    this.variant() === 'register'
-      ? 'Faça parte da VNM Store.'
-      : 'Sua próxima compra começa aqui.',
+    this.variant() === 'register' ? 'Faça parte da VNM Store.' : 'Sua próxima compra começa aqui.',
   );
 
   protected readonly subtitle = computed(() =>

@@ -46,9 +46,7 @@ export class CartPage {
     const total = this.cartStore.totalItems();
     return `${total} ${total === 1 ? 'item' : 'itens'}`;
   });
-  protected readonly summaryInstallment = computed(() =>
-    installments(this.cartStore.total(), 12),
-  );
+  protected readonly summaryInstallment = computed(() => installments(this.cartStore.total(), 12));
 
   protected isItemPending(itemId: number): boolean {
     return this.cartStore.mutating() && this.cartStore.pendingItemId() === itemId;

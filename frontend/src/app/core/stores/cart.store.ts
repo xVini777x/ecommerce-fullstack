@@ -1,12 +1,6 @@
 import { computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import {
-  patchState,
-  signalStore,
-  withComputed,
-  withMethods,
-  withState,
-} from '@ngrx/signals';
+import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { Cart } from '../models/cart.models';
 import { CartApiService } from '../services/cart-api.service';
 import { NotificationService } from '../services/notification.service';

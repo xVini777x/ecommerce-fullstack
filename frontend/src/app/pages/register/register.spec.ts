@@ -90,9 +90,7 @@ describe('RegisterPage', () => {
     const { component, auth } = setup({ redirect: '/checkout' });
     const router = TestBed.inject(Router);
     const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
-    auth.register.mockImplementation(
-      (_payload: unknown, onSuccess?: () => void) => onSuccess?.(),
-    );
+    auth.register.mockImplementation((_payload: unknown, onSuccess?: () => void) => onSuccess?.());
 
     component.form.setValue(validForm);
     component.submit();
@@ -112,9 +110,7 @@ describe('RegisterPage', () => {
     const { component, auth } = setup();
     const router = TestBed.inject(Router);
     const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
-    auth.register.mockImplementation(
-      (_payload: unknown, onSuccess?: () => void) => onSuccess?.(),
-    );
+    auth.register.mockImplementation((_payload: unknown, onSuccess?: () => void) => onSuccess?.());
 
     component.form.setValue(validForm);
     component.submit();

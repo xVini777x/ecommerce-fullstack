@@ -81,7 +81,14 @@ describe('ProductDetailPage', () => {
   it('loads the product and related items from the same category', () => {
     api.getProduct.mockReturnValue(of(product));
     api.getProducts.mockReturnValue(
-      of({ content: [product, { ...product, id: 6, name: 'Outro' }], page: 0, size: 4, totalElements: 2, totalPages: 1, last: true }),
+      of({
+        content: [product, { ...product, id: 6, name: 'Outro' }],
+        page: 0,
+        size: 4,
+        totalElements: 2,
+        totalPages: 1,
+        last: true,
+      }),
     );
 
     const fixture = TestBed.createComponent(ProductDetailPage);
@@ -109,7 +116,9 @@ describe('ProductDetailPage', () => {
 
   it('adds the selected quantity to the cart and supports buy now', () => {
     api.getProduct.mockReturnValue(of(product));
-    api.getProducts.mockReturnValue(of({ content: [], page: 0, size: 4, totalElements: 0, totalPages: 0, last: true }));
+    api.getProducts.mockReturnValue(
+      of({ content: [], page: 0, size: 4, totalElements: 0, totalPages: 0, last: true }),
+    );
     const router = TestBed.inject(Router);
     const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
@@ -132,9 +141,7 @@ describe('ProductDetailPage', () => {
 
     isAuthenticated.set(false);
     component.buyNow();
-    expect(notify.info).toHaveBeenCalledWith(
-      'Entre na sua conta para finalizar sua compra.',
-    );
+    expect(notify.info).toHaveBeenCalledWith('Entre na sua conta para finalizar sua compra.');
     expect(navigate).toHaveBeenCalledWith(['/entrar'], {
       queryParams: { redirect: '/produtos/5?comprar=1' },
     });
@@ -149,9 +156,7 @@ describe('ProductDetailPage', () => {
     expect(component.notFound()).toBe(true);
     expect(component.loading()).toBe(false);
 
-    api.getProduct.mockReturnValueOnce(
-      throwError(() => new HttpErrorResponse({ status: 404 })),
-    );
+    api.getProduct.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 404 })));
     fixture.componentRef.setInput('id', '5');
     fixture.detectChanges();
     expect(api.getProduct).toHaveBeenCalledWith(5);

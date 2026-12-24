@@ -235,7 +235,8 @@ export class AdminProductsPage implements OnInit {
         const items = response.content;
         this.stats.set({
           total: response.totalElements,
-          lowStock: items.filter((item) => item.stockQuantity > 0 && item.stockQuantity <= 5).length,
+          lowStock: items.filter((item) => item.stockQuantity > 0 && item.stockQuantity <= 5)
+            .length,
           outOfStock: items.filter((item) => item.stockQuantity === 0).length,
         });
         this.statsLoading.set(false);

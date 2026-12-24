@@ -70,7 +70,6 @@ export class ProductDetailPage {
   private requestToken = 0;
   private resumeBuyNow: boolean;
 
-
   protected readonly product = signal<Product | null>(null);
   protected readonly related = signal<Product[]>([]);
   protected readonly loading = signal(true);
@@ -78,20 +77,14 @@ export class ProductDetailPage {
   protected readonly notFound = signal(false);
   protected readonly quantity = signal(1);
 
-  protected readonly maxQuantity = computed(() =>
-    Math.max(1, this.product()?.stockQuantity ?? 1),
-  );
+  protected readonly maxQuantity = computed(() => Math.max(1, this.product()?.stockQuantity ?? 1));
   protected readonly price = computed(() => formatBRL(this.product()?.price ?? 0));
-  protected readonly installment = computed(() =>
-    installments(this.product()?.price ?? 0, 12),
-  );
+  protected readonly installment = computed(() => installments(this.product()?.price ?? 0, 12));
   protected readonly subtotal = computed(() =>
     formatBRL(Number(this.product()?.price ?? 0) * this.quantity()),
   );
   protected readonly isPending = computed(
-    () =>
-      this.cartStore.mutating() &&
-      this.cartStore.pendingProductId() === this.product()?.id,
+    () => this.cartStore.mutating() && this.cartStore.pendingProductId() === this.product()?.id,
   );
   protected readonly canBuy = computed(
     () => (this.product()?.stockQuantity ?? 0) > 0 && !this.isPending(),
@@ -212,9 +205,7 @@ export class ProductDetailPage {
           if (token !== this.requestToken) {
             return;
           }
-          this.related.set(
-            page.content.filter((item) => item.id !== product.id).slice(0, 4),
-          );
+          this.related.set(page.content.filter((item) => item.id !== product.id).slice(0, 4));
         },
         error: () => {
           if (token === this.requestToken) {

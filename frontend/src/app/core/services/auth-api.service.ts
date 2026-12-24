@@ -6,6 +6,12 @@ import {
   AuthResponse,
   CsrfTokenResponse,
   LoginRequest,
+  LoginResponse,
+  MfaConfirmRequest,
+  MfaDisableRequest,
+  MfaEnrollResponse,
+  MfaStatusResponse,
+  MfaVerifyRequest,
   RegisterRequest,
 } from '../models/auth.models';
 
@@ -24,8 +30,8 @@ export class AuthApiService {
     return this.http.get<CsrfTokenResponse>(`${this.baseUrl}/csrf`, this.cookieOptions);
   }
 
-  login(payload: LoginRequest): Observable<AuthResponse> {
-    return this.http.post<AuthResponse>(`${this.baseUrl}/login`, payload, this.cookieOptions);
+  login(payload: LoginRequest): Observable<LoginResponse> {
+    return this.http.post<LoginResponse>(`${this.baseUrl}/login`, payload, this.cookieOptions);
   }
 
   register(payload: RegisterRequest): Observable<AuthResponse> {
@@ -38,5 +44,29 @@ export class AuthApiService {
 
   logout(): Observable<void> {
     return this.http.post<void>(`${this.baseUrl}/logout`, null, this.cookieOptions);
+  }
+
+  verifyMfa(payload: MfaVerifyRequest): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${this.baseUrl}/mfa/verify`, payload, this.cookieOptions);
+  }
+
+  enrollMfa(): Observable<MfaEnrollResponse> {
+    return this.http.post<MfaEnrollResponse>(
+      `${this.baseUrl}/mfa/enroll`,
+      null,
+      this.cookieOptions,
+    );
+  }
+
+  confirmMfa(payload: MfaConfirmRequest): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/mfa/confirm`, payload, this.cookieOptions);
+  }
+
+  disableMfa(payload: MfaDisableRequest): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/mfa/disable`, payload, this.cookieOptions);
+  }
+
+  getMfaStatus(): Observable<MfaStatusResponse> {
+    return this.http.get<MfaStatusResponse>(`${this.baseUrl}/mfa/status`, this.cookieOptions);
   }
 }

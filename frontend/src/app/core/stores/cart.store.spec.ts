@@ -181,9 +181,7 @@ describe('CartStore', () => {
     expect(api.updateItem).toHaveBeenCalledWith(1, { quantity: 3 });
     expect(store.pendingItemId()).toBeNull();
 
-    api.removeItem.mockReturnValue(
-      of({ id: 10, items: [], total: 0, totalItems: 0 }),
-    );
+    api.removeItem.mockReturnValue(of({ id: 10, items: [], total: 0, totalItems: 0 }));
     store.updateItem(1, 0, 'Clean Code');
     expect(api.removeItem).toHaveBeenCalledWith(1);
     expect(notify.success).toHaveBeenCalledWith('Clean Code foi removido do carrinho.');
@@ -191,9 +189,7 @@ describe('CartStore', () => {
   });
 
   it('removes items with fallback message and maps update errors', () => {
-    api.removeItem.mockReturnValue(
-      of({ id: 10, items: [], total: 0, totalItems: 0 }),
-    );
+    api.removeItem.mockReturnValue(of({ id: 10, items: [], total: 0, totalItems: 0 }));
     store.removeItem(1);
     expect(notify.success).toHaveBeenCalledWith('Item removido do carrinho.');
 
@@ -217,9 +213,7 @@ describe('CartStore', () => {
     expect(store.cart()).toEqual({ id: 10, items: [], total: 0, totalItems: 0 });
     expect(notify.success).toHaveBeenCalledWith('Carrinho esvaziado.');
 
-    api.clear.mockReturnValue(
-      throwError(() => new HttpErrorResponse({ status: 500, error: {} })),
-    );
+    api.clear.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: {} })));
     store.clear();
     expect(store.error()).toBeTruthy();
     expect(store.mutating()).toBe(false);

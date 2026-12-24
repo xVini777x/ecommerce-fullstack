@@ -114,6 +114,26 @@ describe('authInterceptor CSRF protection', () => {
     request.flush({});
   });
 
+  it('attaches the bearer token to authenticated MFA management endpoints only', () => {
+    token.set('jwt-token');
+    document.cookie = 'XSRF-TOKEN=csrf-mfa; path=/';
+
+    http.post(`${environment.apiUrl}/auth/mfa/enroll`, null).subscribe();
+    const enroll = testing.expectOne(`${environment.apiUrl}/auth/mfa/enroll`);
+    expect(enroll.request.headers.get('Authorization')).toBe('Bearer jwt-token');
+    expect(enroll.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-mfa');
+    enroll.flush({});
+
+    http
+      .post(`${environment.apiUrl}/auth/mfa/verify`, { mfaToken: 't', code: '123456' })
+      .subscribe();
+    const verify = testing.expectOne(`${environment.apiUrl}/auth/mfa/verify`);
+    expect(verify.request.headers.has('Authorization')).toBe(false);
+    expect(verify.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-mfa');
+    expect(verify.request.withCredentials).toBe(true);
+    verify.flush({});
+  });
+
   it('never attaches a bearer token to auth endpoints', () => {
     token.set('jwt-token');
 
@@ -169,9 +189,7 @@ describe('authInterceptor CSRF protection', () => {
   it('propagates the error when the refresh fails', () => {
     window.history.replaceState({}, '', '/entrar');
     token.set('expired-token');
-    refreshAccessToken.mockReturnValue(
-      throwError(() => new HttpErrorResponse({ status: 401 })),
-    );
+    refreshAccessToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
     let captured: unknown;
 
     http.get(`${environment.apiUrl}/orders`).subscribe({

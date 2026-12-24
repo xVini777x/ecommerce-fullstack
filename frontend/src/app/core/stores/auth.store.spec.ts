@@ -22,6 +22,7 @@ describe('AuthStore', () => {
     register: ReturnType<typeof vi.fn>;
     refresh: ReturnType<typeof vi.fn>;
     logout: ReturnType<typeof vi.fn>;
+    verifyMfa: ReturnType<typeof vi.fn>;
   };
   let notify: {
     success: ReturnType<typeof vi.fn>;
@@ -37,6 +38,7 @@ describe('AuthStore', () => {
       register: vi.fn(),
       refresh: vi.fn(),
       logout: vi.fn(),
+      verifyMfa: vi.fn(),
     };
     notify = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
 
@@ -127,9 +129,7 @@ describe('AuthStore', () => {
       password: 'secret123',
     });
     expect(store.user()?.name).toBe('Bruno Lima');
-    expect(notify.success).toHaveBeenCalledWith(
-      'Conta criada com sucesso. Bem-vindo(a), Bruno!',
-    );
+    expect(notify.success).toHaveBeenCalledWith('Conta criada com sucesso. Bem-vindo(a), Bruno!');
     expect(onSuccess).toHaveBeenCalledTimes(1);
 
     api.register.mockReturnValue(
@@ -169,9 +169,7 @@ describe('AuthStore', () => {
 
   it('clears the local session when restore fails', async () => {
     api.csrf.mockReturnValue(of({ token: 'csrf', headerName: 'X-XSRF-TOKEN' }));
-    api.refresh.mockReturnValue(
-      throwError(() => new HttpErrorResponse({ status: 401 })),
-    );
+    api.refresh.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
 
     await store.restore();
 
@@ -205,13 +203,69 @@ describe('AuthStore', () => {
     api.login.mockReturnValue(of(authResponse));
     store.login({ email: 'ana@example.com', password: 'secret123' });
 
-    api.refresh.mockReturnValue(
-      throwError(() => new HttpErrorResponse({ status: 401 })),
-    );
+    api.refresh.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
 
     await expect(firstValueFrom(store.refreshAccessToken())).rejects.toBeTruthy();
     expect(store.isAuthenticated()).toBe(false);
     expect(localStorage.getItem('vnm.user')).toBeNull();
+  });
+
+  it('handles the MFA login challenge and verifies the TOTP code', () => {
+    api.login.mockReturnValue(of({ mfaRequired: true, mfaToken: 'challenge-token' }));
+    const onLoginSuccess = vi.fn();
+
+    store.login({ email: 'admin@example.com', password: 'Admin@123' }, onLoginSuccess);
+
+    expect(store.mfaPending()).toBe(true);
+    expect(store.mfaToken()).toBe('challenge-token');
+    expect(store.isAuthenticated()).toBe(false);
+    expect(store.loading()).toBe(false);
+    expect(onLoginSuccess).not.toHaveBeenCalled();
+    expect(notify.info).toHaveBeenCalled();
+
+    api.verifyMfa.mockReturnValue(of({ ...authResponse, role: 'ADMIN', name: 'Admin' }));
+    const onVerifySuccess = vi.fn();
+    store.verifyMfa('123456', onVerifySuccess);
+
+    expect(api.verifyMfa).toHaveBeenCalledWith({
+      mfaToken: 'challenge-token',
+      code: '123456',
+    });
+    expect(store.mfaPending()).toBe(false);
+    expect(store.isAuthenticated()).toBe(true);
+    expect(store.isAdmin()).toBe(true);
+    expect(notify.success).toHaveBeenCalledWith('Bem-vindo(a) de volta, Admin!');
+    expect(onVerifySuccess).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the MFA challenge on verification errors and allows cancelling', () => {
+    api.login.mockReturnValue(of({ mfaRequired: true, mfaToken: 'challenge-token' }));
+    store.login({ email: 'admin@example.com', password: 'Admin@123' });
+
+    api.verifyMfa.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 401,
+            error: { message: 'Invalid TOTP code' },
+          }),
+      ),
+    );
+    store.verifyMfa('000000');
+
+    expect(store.mfaPending()).toBe(true);
+    expect(store.loading()).toBe(false);
+    expect(store.error()).toBe('Credenciais inválidas ou sessão expirada.');
+    expect(notify.error).toHaveBeenCalledWith(
+      'Não foi possível verificar o código: Credenciais inválidas ou sessão expirada.',
+    );
+
+    store.cancelMfa();
+    expect(store.mfaPending()).toBe(false);
+    expect(store.error()).toBeNull();
+
+    store.verifyMfa('123456');
+    expect(api.verifyMfa).toHaveBeenCalledTimes(1);
   });
 
   it('logs out locally and revokes the refresh token on the server', () => {

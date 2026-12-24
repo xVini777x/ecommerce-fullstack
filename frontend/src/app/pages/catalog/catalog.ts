@@ -11,16 +11,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCheck, lucideSearch, lucideSlidersHorizontal, lucideX } from '@ng-icons/lucide';
-import {
-  Subject,
-  catchError,
-  distinctUntilChanged,
-  map,
-  merge,
-  of,
-  switchMap,
-  tap,
-} from 'rxjs';
+import { Subject, catchError, distinctUntilChanged, map, merge, of, switchMap, tap } from 'rxjs';
 import { Category, PageResponse, Product } from '../../core/models/catalog.models';
 import { CatalogApiService } from '../../core/services/catalog-api.service';
 import { getErrorMessage } from '../../core/utils/http-error';
@@ -152,9 +143,7 @@ export class CatalogPage implements OnInit {
         switchMap((query) =>
           this.catalogApi.getProducts(query).pipe(
             map((page) => ({ page, error: null as string | null })),
-            catchError((err: unknown) =>
-              of({ page: null, error: getErrorMessage(err) }),
-            ),
+            catchError((err: unknown) => of({ page: null, error: getErrorMessage(err) })),
           ),
         ),
         takeUntilDestroyed(this.destroyRef),

@@ -114,7 +114,8 @@ export class OrderDetailPage {
             ? 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
             : 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-slate-200 bg-white text-xs font-bold text-slate-400',
         lineClass: done ? 'bg-emerald-400' : 'bg-slate-200',
-        labelClass: done || current ? 'text-sm font-bold text-slate-900' : 'text-sm font-bold text-slate-400',
+        labelClass:
+          done || current ? 'text-sm font-bold text-slate-900' : 'text-sm font-bold text-slate-400',
       };
     });
   });

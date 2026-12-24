@@ -157,9 +157,7 @@ describe('OrdersPage', () => {
 
     component.pay(pending);
     expect(component.payingId()).toBeNull();
-    expect(notify.error).toHaveBeenCalledWith(
-      'Não foi possível pagar o pedido: gateway down',
-    );
+    expect(notify.error).toHaveBeenCalledWith('Não foi possível pagar o pedido: gateway down');
   });
 
   it('formats item previews and totals', async () => {

@@ -8,26 +8,22 @@ function apiError(status: number, body: unknown): HttpErrorResponse {
 describe('getErrorMessage', () => {
   it('maps connection and authentication failures', () => {
     expect(getErrorMessage(apiError(0, null))).toContain('conectar ao servidor');
-    expect(getErrorMessage(apiError(401, null))).toBe(
-      'Credenciais inválidas ou sessão expirada.',
-    );
+    expect(getErrorMessage(apiError(401, null))).toBe('Credenciais inválidas ou sessão expirada.');
   });
 
   it('prefers translated field validation errors', () => {
-    expect(
-      getErrorMessage(apiError(400, { fieldErrors: { email: 'Email must be valid' } })),
-    ).toBe('Informe um e-mail válido.');
+    expect(getErrorMessage(apiError(400, { fieldErrors: { email: 'Email must be valid' } }))).toBe(
+      'Informe um e-mail válido.',
+    );
     expect(
       getErrorMessage(apiError(400, { fieldErrors: { price: 'Price must be at least 0.01' } })),
     ).toBe('O preço deve ser de pelo menos R$ 0,01.');
     expect(
-      getErrorMessage(
-        apiError(400, { fieldErrors: { quantity: 'Quantity must be at least 1' } }),
-      ),
+      getErrorMessage(apiError(400, { fieldErrors: { quantity: 'Quantity must be at least 1' } })),
     ).toBe('A quantidade deve ser de pelo menos 1 unidade.');
-    expect(
-      getErrorMessage(apiError(400, { fieldErrors: { name: 'Unknown field rule' } })),
-    ).toBe('Unknown field rule');
+    expect(getErrorMessage(apiError(400, { fieldErrors: { name: 'Unknown field rule' } }))).toBe(
+      'Unknown field rule',
+    );
   });
 
   it('translates business rules from API messages', () => {
@@ -48,18 +44,20 @@ describe('getErrorMessage', () => {
         apiError(400, { message: 'Invalid status transition from UNKNOWN to OTHER' }),
       ),
     ).toBe('Não é possível alterar o status do pedido de UNKNOWN para OTHER.');
-    expect(getErrorMessage(apiError(403, { message: 'You do not have access to this order' }))).toBe(
-      'Você não tem permissão para acessar este pedido.',
-    );
+    expect(
+      getErrorMessage(apiError(403, { message: 'You do not have access to this order' })),
+    ).toBe('Você não tem permissão para acessar este pedido.');
     expect(getErrorMessage(apiError(403, { message: 'Too many authentication requests' }))).toBe(
       'Muitas tentativas de autenticação. Aguarde um instante e tente novamente.',
     );
     expect(getErrorMessage(apiError(401, { message: 'Expired refresh token' }))).toBe(
       'Credenciais inválidas ou sessão expirada.',
     );
-    expect(getErrorMessage(apiError(400, { message: 'The operation violates a data integrity constraint' }))).toContain(
-      'conflito com dados existentes',
-    );
+    expect(
+      getErrorMessage(
+        apiError(400, { message: 'The operation violates a data integrity constraint' }),
+      ),
+    ).toContain('conflito com dados existentes');
     expect(getErrorMessage(apiError(400, { message: 'Validation failed for request' }))).toBe(
       'Verifique os campos informados e tente novamente.',
     );

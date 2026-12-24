@@ -9,8 +9,7 @@ const ORDER_STATUS_LABELS: Record<string, string> = {
   CANCELLED: 'Cancelado',
 };
 
-const STATUS_TRANSITION_MESSAGE =
-  /^Invalid status transition from ([A-Z_]+) to ([A-Z_]+)$/i;
+const STATUS_TRANSITION_MESSAGE = /^Invalid status transition from ([A-Z_]+) to ([A-Z_]+)$/i;
 
 function statusLabel(status: string): string {
   return ORDER_STATUS_LABELS[status.toUpperCase()] ?? status;
@@ -53,10 +52,7 @@ const MESSAGE_RULES: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
     /^You do not have permission to perform this action/i,
     () => 'Você não tem permissão para realizar esta ação.',
   ],
-  [
-    /^Invalid email or password/i,
-    () => 'Credenciais inválidas ou sessão expirada.',
-  ],
+  [/^Invalid email or password/i, () => 'Credenciais inválidas ou sessão expirada.'],
   [
     /^The resource was modified concurrently/i,
     () => 'O item foi alterado por outro usuário. Recarregue a página e tente novamente.',
@@ -95,13 +91,13 @@ const FIELD_MESSAGE_RULES: Array<[RegExp, string]> = [
     /^Password must contain at least one letter and one number$/i,
     'A senha deve conter pelo menos uma letra e um número.',
   ],
-  [
-    /^Password must be at most 100 characters$/i,
-    'A senha deve ter no máximo 100 caracteres.',
-  ],
+  [/^Password must be at most 100 characters$/i, 'A senha deve ter no máximo 100 caracteres.'],
   [/^SKU is required$/i, 'Informe o SKU.'],
   [/^SKU must be at most 60 characters$/i, 'O SKU deve ter no máximo 60 caracteres.'],
-  [/^Description must be at most 2000 characters$/i, 'A descrição deve ter no máximo 2000 caracteres.'],
+  [
+    /^Description must be at most 2000 characters$/i,
+    'A descrição deve ter no máximo 2000 caracteres.',
+  ],
   [/^Price is required$/i, 'Informe o preço.'],
   [/^Price must be at least 0\.01$/i, 'O preço deve ser de pelo menos R$ 0,01.'],
   [/^Stock quantity is required$/i, 'Informe o estoque.'],
@@ -133,7 +129,10 @@ function translateApiMessage(message: string): string {
   return message;
 }
 
-export function getErrorMessage(error: unknown, fallback = 'Algo deu errado. Tente novamente.'): string {
+export function getErrorMessage(
+  error: unknown,
+  fallback = 'Algo deu errado. Tente novamente.',
+): string {
   if (error instanceof HttpErrorResponse) {
     if (error.status === 0) {
       return 'Não foi possível conectar ao servidor. Verifique se a API está em execução.';
@@ -143,7 +142,9 @@ export function getErrorMessage(error: unknown, fallback = 'Algo deu errado. Ten
     }
 
     const apiError =
-      typeof error.error === 'object' && error.error !== null ? (error.error as Partial<ApiError>) : null;
+      typeof error.error === 'object' && error.error !== null
+        ? (error.error as Partial<ApiError>)
+        : null;
 
     const fieldErrors = apiError?.fieldErrors;
     if (fieldErrors && typeof fieldErrors === 'object') {
@@ -159,7 +160,9 @@ export function getErrorMessage(error: unknown, fallback = 'Algo deu errado. Ten
         : 'Você não tem permissão para realizar esta ação.';
     }
     if (error.status === 404) {
-      return apiError?.message ? translateApiMessage(String(apiError.message)) : 'Recurso não encontrado.';
+      return apiError?.message
+        ? translateApiMessage(String(apiError.message))
+        : 'Recurso não encontrado.';
     }
     if (apiError?.message) {
       return translateApiMessage(String(apiError.message));

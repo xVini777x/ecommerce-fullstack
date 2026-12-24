@@ -1,0 +1,10 @@
+# Gerado por builds/testes
+dist
+coverage
+.angular
+node_modules
+playwright-report
+test-results
+
+# Dependências e artefatos gerados não devem ser reformatados
+package-lock.json

@@ -55,9 +55,7 @@ export class CheckoutPage {
     const total = this.cartStore.totalItems();
     return `${total} ${total === 1 ? 'item' : 'itens'}`;
   });
-  protected readonly installment = computed(() =>
-    installments(this.cartStore.total(), 12),
-  );
+  protected readonly installment = computed(() => installments(this.cartStore.total(), 12));
 
   protected confirmOrder(): void {
     if (this.submitting() || this.cartStore.isEmpty()) {

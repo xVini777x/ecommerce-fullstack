@@ -1,9 +1,4 @@
-import {
-  clearStoredUser,
-  purgeLegacySession,
-  readStoredUser,
-  writeStoredUser,
-} from './session';
+import { clearStoredUser, purgeLegacySession, readStoredUser, writeStoredUser } from './session';
 
 const validUser = { name: 'Ana Souza', email: 'ana@example.com', role: 'ADMIN' as const };
 

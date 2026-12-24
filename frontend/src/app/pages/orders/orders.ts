@@ -113,9 +113,7 @@ export class OrdersPage implements OnInit {
     this.orderApi.pay(order.id).subscribe({
       next: (updated) => {
         this.payingId.set(null);
-        this.orders.update((list) =>
-          list.map((item) => (item.id === updated.id ? updated : item)),
-        );
+        this.orders.update((list) => list.map((item) => (item.id === updated.id ? updated : item)));
         this.notify.success(`Pagamento do pedido #${updated.id} confirmado!`);
       },
       error: (err: unknown) => {
@@ -129,9 +127,7 @@ export class OrdersPage implements OnInit {
     const names = order.items.slice(0, 2).map((item) => item.productName);
     const extra = order.items.length - names.length;
     const base = names.join(' + ');
-    return extra > 0
-      ? `${base} + ${extra} ${extra === 1 ? 'outro item' : 'outros itens'}`
-      : base;
+    return extra > 0 ? `${base} + ${extra} ${extra === 1 ? 'outro item' : 'outros itens'}` : base;
   }
 
   protected itemCount(order: Order): number {

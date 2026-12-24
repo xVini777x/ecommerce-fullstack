@@ -11,19 +11,31 @@ interface LoginComponent {
     invalid: boolean;
     touched: boolean;
   };
+  mfaForm: {
+    setValue: (value: { code: string }) => void;
+    getRawValue: () => { code: string };
+    reset: () => void;
+    invalid: boolean;
+    touched: boolean;
+  };
   showPassword: ReturnType<typeof signal<boolean>>;
   expired: ReturnType<typeof signal<boolean>>;
   redirect: ReturnType<typeof signal<string | null>>;
   submit: () => void;
+  submitMfa: () => void;
+  cancelMfa: () => void;
   fillDemo: (role: 'customer' | 'admin') => void;
 }
 
-function setup(queryParams: Record<string, string> = {}) {
+function setup(queryParams: Record<string, string> = {}, options: { mfaPending?: boolean } = {}) {
   const auth = {
     login: vi.fn(),
+    verifyMfa: vi.fn(),
+    cancelMfa: vi.fn(),
     clearError: vi.fn(),
     loading: signal(false),
     error: signal<string | null>(null),
+    mfaPending: signal(options.mfaPending ?? false),
   };
   TestBed.configureTestingModule({
     imports: [LoginPage],
@@ -78,9 +90,7 @@ describe('LoginPage', () => {
     const { component, auth } = setup({ redirect: '/carrinho' });
     const router = TestBed.inject(Router);
     const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
-    auth.login.mockImplementation(
-      (_payload: unknown, onSuccess?: () => void) => onSuccess?.(),
-    );
+    auth.login.mockImplementation((_payload: unknown, onSuccess?: () => void) => onSuccess?.());
 
     component.form.setValue({ email: 'ana@example.com', password: 'secret123' });
     component.submit();
@@ -96,14 +106,40 @@ describe('LoginPage', () => {
     const { component, auth } = setup();
     const router = TestBed.inject(Router);
     const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
-    auth.login.mockImplementation(
-      (_payload: unknown, onSuccess?: () => void) => onSuccess?.(),
-    );
+    auth.login.mockImplementation((_payload: unknown, onSuccess?: () => void) => onSuccess?.());
 
     component.form.setValue({ email: 'ana@example.com', password: 'secret123' });
     component.submit();
 
     expect(navigate).toHaveBeenCalledWith('/');
+  });
+
+  it('renders and validates the MFA challenge form', () => {
+    const { fixture, component, auth } = setup({ redirect: '/pedidos' }, { mfaPending: true });
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    expect(fixture.nativeElement.textContent).toContain('Verificação em duas etapas');
+
+    component.submitMfa();
+    expect(auth.verifyMfa).not.toHaveBeenCalled();
+
+    auth.verifyMfa.mockImplementation((_code: string, onSuccess?: () => void) => onSuccess?.());
+    component.mfaForm.setValue({ code: '123456' });
+    component.submitMfa();
+
+    expect(auth.verifyMfa).toHaveBeenCalledWith('123456', expect.any(Function));
+    expect(navigate).toHaveBeenCalledWith('/pedidos');
+  });
+
+  it('cancels the MFA challenge and resets the code field', () => {
+    const { component, auth } = setup({}, { mfaPending: true });
+    component.mfaForm.setValue({ code: '123456' });
+
+    component.cancelMfa();
+
+    expect(auth.cancelMfa).toHaveBeenCalledTimes(1);
+    expect(component.mfaForm.getRawValue().code).toBe('');
   });
 
   it('fills demo credentials for customer and admin roles', () => {

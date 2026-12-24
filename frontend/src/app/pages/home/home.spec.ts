@@ -55,10 +55,7 @@ describe('HomePage', () => {
     api = { getCategories: vi.fn(), getProducts: vi.fn() };
     TestBed.configureTestingModule({
       imports: [HomePage],
-      providers: [
-        provideRouter([]),
-        { provide: CatalogApiService, useValue: api },
-      ],
+      providers: [provideRouter([]), { provide: CatalogApiService, useValue: api }],
     });
   });
 

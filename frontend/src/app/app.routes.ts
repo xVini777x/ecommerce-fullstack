@@ -40,8 +40,7 @@ export const routes: Routes = [
     path: 'pedidos/:id',
     title: 'Detalhes do pedido — VNM Store',
     canActivate: [authGuard],
-    loadComponent: () =>
-      import('./pages/order-detail/order-detail').then((m) => m.OrderDetailPage),
+    loadComponent: () => import('./pages/order-detail/order-detail').then((m) => m.OrderDetailPage),
   },
   {
     path: 'entrar',
@@ -61,6 +60,12 @@ export const routes: Routes = [
     canActivate: [adminGuard],
     loadComponent: () =>
       import('./pages/admin-products/admin-products').then((m) => m.AdminProductsPage),
+  },
+  {
+    path: 'admin/mfa',
+    title: 'Segurança MFA — VNM Store',
+    canActivate: [adminGuard],
+    loadComponent: () => import('./pages/admin-mfa/admin-mfa').then((m) => m.AdminMfaPage),
   },
   {
     path: '**',

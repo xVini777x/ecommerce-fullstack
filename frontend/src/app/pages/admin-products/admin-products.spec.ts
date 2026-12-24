@@ -51,9 +51,7 @@ interface AdminComponent {
   loading: ReturnType<typeof signal<boolean>>;
   error: ReturnType<typeof signal<string | null>>;
   deletingId: ReturnType<typeof signal<number | null>>;
-  filters: ReturnType<
-    typeof signal<{ name: string; categoryId: number | null }>
-  >;
+  filters: ReturnType<typeof signal<{ name: string; categoryId: number | null }>>;
   searchInput: ReturnType<typeof signal<string>>;
   page: ReturnType<typeof signal<number>>;
   totalElements: () => number;
@@ -331,9 +329,7 @@ describe('AdminProductsPage', () => {
     });
     closed.next(product(9, { name: 'Novo Produto' }));
     closed.complete();
-    expect(notify.success).toHaveBeenCalledWith(
-      'Produto "Novo Produto" cadastrado com sucesso!',
-    );
+    expect(notify.success).toHaveBeenCalledWith('Produto "Novo Produto" cadastrado com sucesso!');
     expect(catalog.getProducts.mock.calls.length).toBeGreaterThan(callsBefore);
   });
 
@@ -370,9 +366,7 @@ describe('AdminProductsPage', () => {
     });
     closed.next({ ...existing, name: 'Notebook Pro' });
     closed.complete();
-    expect(notify.success).toHaveBeenCalledWith(
-      'Produto "Notebook Pro" atualizado com sucesso!',
-    );
+    expect(notify.success).toHaveBeenCalledWith('Produto "Notebook Pro" atualizado com sucesso!');
   });
 
   it('deletes a product after confirmation and handles failures', () => {
@@ -397,9 +391,7 @@ describe('AdminProductsPage', () => {
     second$.complete();
     expect(catalog.deleteProduct).toHaveBeenCalledWith(3);
     expect(component.deletingId()).toBeNull();
-    expect(notify.success).toHaveBeenCalledWith(
-      'Produto "Notebook" excluído do catálogo.',
-    );
+    expect(notify.success).toHaveBeenCalledWith('Produto "Notebook" excluído do catálogo.');
 
     const third$ = new Subject<boolean>();
     dialogQueue.push({ afterClosed: () => third$ });
@@ -408,9 +400,7 @@ describe('AdminProductsPage', () => {
     third$.next(true);
     third$.complete();
     expect(component.deletingId()).toBeNull();
-    expect(notify.error).toHaveBeenCalledWith(
-      'Não foi possível excluir o produto: em uso',
-    );
+    expect(notify.error).toHaveBeenCalledWith('Não foi possível excluir o produto: em uso');
   });
 
   it('ignores delete clicks while another deletion is running', () => {

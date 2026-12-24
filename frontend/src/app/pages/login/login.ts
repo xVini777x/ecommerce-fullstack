@@ -51,6 +51,10 @@ export class LoginPage implements OnInit {
     password: ['', [Validators.required]],
   });
 
+  protected readonly mfaForm = this.fb.group({
+    code: ['', [Validators.required, Validators.pattern(/^\d{6}$/)]],
+  });
+
   ngOnInit(): void {
     const params = this.route.snapshot.queryParamMap;
     this.expired.set(params.get('expired') === '1');
@@ -70,6 +74,23 @@ export class LoginPage implements OnInit {
     this.authStore.login({ email: email.trim(), password }, () => {
       void this.router.navigateByUrl(this.redirect() ?? '/');
     });
+  }
+
+  protected submitMfa(): void {
+    this.authStore.clearError();
+    if (this.mfaForm.invalid) {
+      this.mfaForm.markAllAsTouched();
+      return;
+    }
+    const { code } = this.mfaForm.getRawValue();
+    this.authStore.verifyMfa(code.trim(), () => {
+      void this.router.navigateByUrl(this.redirect() ?? '/');
+    });
+  }
+
+  protected cancelMfa(): void {
+    this.mfaForm.reset();
+    this.authStore.cancelMfa();
   }
 
   protected fillDemo(role: DemoRole): void {
