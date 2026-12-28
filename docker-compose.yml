@@ -7,14 +7,16 @@ name: ecommerce-portfolio
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-ecommerce}
       POSTGRES_USER: ${POSTGRES_USER:-ecommerce}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      # PostgreSQL 18+ guarda os dados em um subdiretório versionado dentro de
+      # /var/lib/postgresql (o layout antigo em /var/lib/postgresql/data é recusado).
+      - postgres-data:/var/lib/postgresql
     networks:
       - backend
     healthcheck:

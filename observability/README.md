@@ -13,9 +13,9 @@ Tudo o que é adicionado só é alcançável dentro da rede do Docker; as única
 
 | Serviço | Endereço | Função |
 |---------|----------|--------|
-| Prometheus (`prom/prometheus:v3.4.0`) | interno (`prometheus:9090`) | Raspa o endpoint `/actuator/prometheus` do serviço `api` (porta 8080) a cada 15s e avalia `alert_rules.yml` |
-| Alertmanager (`prom/alertmanager:v0.28.0`) | <http://localhost:9093> | Agrupa alertas do Prometheus, aplica inibição e encaminha aos receivers |
-| Grafana (`grafana/grafana:12.1.0`) | <http://localhost:3000> | Datasources Prometheus/Alertmanager e dashboard *E-commerce API* provisionados |
+| Prometheus (`prom/prometheus:v3.17.0`) | interno (`prometheus:9090`) | Raspa o endpoint `/actuator/prometheus` do serviço `api` (porta 8080) a cada 15s e avalia `alert_rules.yml` |
+| Alertmanager (`prom/alertmanager:v0.35.1`) | <http://localhost:9093> | Agrupa alertas do Prometheus, aplica inibição e encaminha aos receivers |
+| Grafana (`grafana/grafana:13.4.0`) | <http://localhost:3000> | Datasources Prometheus/Alertmanager e dashboard *E-commerce API* provisionados |
 | API | interno (`api:8080`) | Expõe `/actuator/prometheus` sem autenticação graças a `METRICS_SCRAPE_ENABLED=true` |
 
 Credenciais do Grafana: `GRAFANA_ADMIN_USER` e `GRAFANA_ADMIN_PASSWORD` do `.env` — a senha é obrigatória e **não há mais default `admin/admin`**. A criação de usuários e o acesso anônimo ficam desabilitados.
@@ -43,7 +43,7 @@ Por padrão, [`prometheus/alertmanager.yml`](prometheus/alertmanager.yml) usa um
 3. Valide a configuração antes de subir:
 
    ```bash
-   docker run --rm -v "$PWD/observability/prometheus:/config" prom/alertmanager:v0.28.0 \
+   docker run --rm -v "$PWD/observability/prometheus:/config" prom/alertmanager:v0.35.1 \
      amtool check-config /config/alertmanager.webhook.example.yml
    ```
 
@@ -52,6 +52,6 @@ Opcionalmente, descomente um dos receivers de **Slack** ou **e-mail** em `alertm
 Para validar Prometheus e regras localmente:
 
 ```bash
-docker run --rm -v "$PWD/observability/prometheus:/config" prom/prometheus:v3.4.0 \
+docker run --rm -v "$PWD/observability/prometheus:/config" prom/prometheus:v3.17.0 \
   promtool check config /config/prometheus.yml
 ```

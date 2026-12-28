@@ -19,7 +19,7 @@ services:
       METRICS_SCRAPE_ENABLED: "true"
 
   prometheus:
-    image: prom/prometheus:v3.4.0
+    image: prom/prometheus:v3.17.0
     restart: unless-stopped
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
@@ -32,7 +32,7 @@ services:
       - edge
 
   alertmanager:
-    image: prom/alertmanager:v0.28.0
+    image: prom/alertmanager:v0.35.1
     restart: unless-stopped
     command:
       - "--config.file=/etc/alertmanager/alertmanager.yml"
@@ -46,7 +46,7 @@ services:
       - edge
 
   grafana:
-    image: grafana/grafana:12.1.0
+    image: grafana/grafana:13.4.0
     restart: unless-stopped
     depends_on:
       - prometheus
