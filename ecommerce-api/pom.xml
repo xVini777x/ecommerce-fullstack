@@ -17,10 +17,10 @@
 
 	<properties>
 		<java.version>21</java.version>
-		<mapstruct.version>1.6.3</mapstruct.version>
+		<mapstruct.version>1.7.0</mapstruct.version>
 		<lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
 		<nimbus.version>10.11.1</nimbus.version>
-		<springdoc.version>3.3.0</springdoc.version>
+		<springdoc.version>3.3.1</springdoc.version>
 		<jacoco.version>0.8.16</jacoco.version>
 		<logstash-encoder.version>9.0</logstash-encoder.version>
 		<bucket4j.version>8.10.1</bucket4j.version>
